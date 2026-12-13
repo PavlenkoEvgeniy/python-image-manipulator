@@ -1,8 +1,13 @@
 """Text overlay logic: font resolution, styling and drawing."""
 
+import io
 import logging
 import os
+import re
+import sys
+from datetime import datetime
 from enum import Enum
+from pathlib import Path
 from typing import Optional, Tuple, Union
 
 from PIL import Image, ImageDraw, ImageFont
@@ -12,6 +17,241 @@ from .config import config
 FontType = Union[ImageFont.FreeTypeFont, ImageFont.ImageFont]
 
 logger = logging.getLogger(__name__)
+
+# Fonts are matched by family and style on platforms where Pillow cannot
+# resolve a family name to a file by itself (Windows and macOS). Linux uses
+# fontconfig first, with this table as a fallback.
+_ALLOWED_FONT_SUFFIXES = {
+    "",
+    "regular",
+    "normal",
+    "book",
+    "roman",
+    "bold",
+    "italic",
+    "oblique",
+    "bolditalic",
+    "italicbold",
+    "semibold",
+    "demibold",
+    "light",
+    "extralight",
+    "ultralight",
+    "black",
+    "heavy",
+    "medium",
+    "thin",
+    "condensed",
+    "narrow",
+}
+_FONT_EXTENSIONS = {".ttf", ".otf", ".ttc", ".otc"}
+_PLATFORM_FONT_FILES = None
+_FONT_CANDIDATE_CACHE = {}
+_FONT_PATH_CACHE = {}
+_WARNED_UNRESOLVED_FAMILIES = set()
+
+# Date/time placeholders inside the text, e.g. ${DD/MM/YYYY} or
+# ${DD/MM/YYYY HH:II}. II is used for minutes so it does not clash with the
+# MM month token.
+_PLACEHOLDER_PATTERN = re.compile(r"\$\{([^{}]*)\}")
+_PLACEHOLDER_TOKENS = re.compile(r"YYYY|YY|MM|DD|HH|II|SS")
+
+
+def expand_placeholders(text: str, now: Optional[datetime] = None) -> str:
+    """Substitute date and time tokens inside ``${...}`` placeholders.
+
+    Supported tokens: ``YYYY``, ``YY``, ``MM`` (month), ``DD``, ``HH``
+    (24-hour), ``II`` (minutes) and ``SS``. Unknown tokens are left untouched,
+    so a placeholder with no date format stays literal.
+
+    Args:
+        text: Text that may contain placeholders.
+        now: Moment to format; defaults to the current local time.
+
+    Returns:
+        The text with every recognized token replaced.
+    """
+    if "${" not in text:
+        return text
+
+    moment = now or datetime.now()
+    values = {
+        "YYYY": f"{moment.year:04d}",
+        "YY": f"{moment.year % 100:02d}",
+        "MM": f"{moment.month:02d}",
+        "DD": f"{moment.day:02d}",
+        "HH": f"{moment.hour:02d}",
+        "II": f"{moment.minute:02d}",
+        "SS": f"{moment.second:02d}",
+    }
+
+    def replace_placeholder(match: "re.Match") -> str:
+        inner = match.group(1)
+        replaced = _PLACEHOLDER_TOKENS.sub(
+            lambda token: values[token.group(0)], inner
+        )
+        # A placeholder with no date/time token is not a date format; keep it
+        # exactly as the user typed it.
+        return replaced if replaced != inner else match.group(0)
+
+    return _PLACEHOLDER_PATTERN.sub(replace_placeholder, text)
+
+
+def _normalize_font_text(value: str) -> str:
+    """Reduce a font file name or registry label to a comparison key."""
+    text = os.path.splitext(os.path.basename(str(value)))[0]
+    text = re.sub(r"\((?:TrueType|OpenType|All Res)\)", " ", text, flags=re.I)
+    return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
+def _font_style_flags(name: str) -> Tuple[bool, bool, bool]:
+    """Return (bold, italic, condensed) flags for a font label."""
+    normalized = _normalize_font_text(name)
+    bold = any(
+        token in normalized
+        for token in ("bold", "black", "heavy", "semibold", "demibold")
+    )
+    italic = "italic" in normalized or "oblique" in normalized
+    condensed = "condensed" in normalized or "narrow" in normalized
+    return bold, italic, condensed
+
+
+def _choose_platform_font(files, family: str, style: str) -> list:
+    """Pick the best installed file for a family and style.
+
+    ``files`` contains (display name, path) pairs from the Windows registry or
+    the macOS font directories. The function is pure so it can be tested
+    without those platforms.
+    """
+    family_key = _normalize_font_text(family)
+    wanted_bold, wanted_italic, _ = _font_style_flags(style)
+    best = None
+    best_key = None
+    for display_name, path in files:
+        # Registry labels can list several families: "Family A & Family B".
+        for label in display_name.split("&"):
+            normalized = _normalize_font_text(label.strip())
+            if not normalized.startswith(family_key):
+                continue
+            suffix = normalized[len(family_key):]
+            if suffix not in _ALLOWED_FONT_SUFFIXES:
+                continue
+            bold, italic, condensed = _font_style_flags(label)
+            if (
+                condensed
+                and "condensed" not in family.lower()
+                and "narrow" not in family.lower()
+            ):
+                continue
+            score = 0
+            if bold == wanted_bold:
+                score += 4
+            if italic == wanted_italic:
+                score += 4
+            if suffix in ("", "regular", "normal", "book", "roman"):
+                score += 2
+            if path.is_file():
+                score += 1
+            candidate_key = (-score, len(normalized), str(path))
+            if best_key is None or candidate_key < best_key:
+                best_key = candidate_key
+                best = path
+    return [best] if best is not None else []
+
+
+def _windows_font_files() -> list:
+    """Read family labels and file paths from the Windows font registry."""
+    try:
+        import winreg
+    except ImportError:
+        return []
+
+    font_dir = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+    user_dir = (
+        Path(os.environ.get("LOCALAPPDATA", ""))
+        / "Microsoft"
+        / "Windows"
+        / "Fonts"
+    )
+    entries = []
+    keys = (
+        (
+            winreg.HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts",
+        ),
+        (
+            winreg.HKEY_CURRENT_USER,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts",
+        ),
+    )
+    for hive, key_name in keys:
+        try:
+            with winreg.OpenKey(hive, key_name) as key:
+                index = 0
+                while True:
+                    try:
+                        name, value, _ = winreg.EnumValue(key, index)
+                    except OSError:
+                        break
+                    index += 1
+                    path = Path(value)
+                    if not path.is_absolute():
+                        path = font_dir / path
+                    if path.suffix.lower() in _FONT_EXTENSIONS:
+                        entries.append((name, path))
+        except OSError:
+            continue
+
+    if user_dir.is_dir():
+        entries.extend(
+            (path.stem, path)
+            for path in user_dir.iterdir()
+            if path.suffix.lower() in _FONT_EXTENSIONS
+        )
+    return entries
+
+
+def _macos_font_directories() -> tuple:
+    """Standard directories that contain macOS font files."""
+    return (
+        Path("/System/Library/Fonts"),
+        Path("/System/Library/Fonts/Supplemental"),
+        Path("/Library/Fonts"),
+        Path.home() / "Library" / "Fonts",
+    )
+
+
+def _macos_font_files() -> list:
+    """List font files from the standard macOS font directories."""
+    directories = _macos_font_directories()
+    return [
+        (path.stem, path)
+        for directory in directories
+        if directory.is_dir()
+        for path in directory.rglob("*")
+        if path.is_file() and path.suffix.lower() in _FONT_EXTENSIONS
+    ]
+
+
+def _platform_font_files() -> list:
+    """Return a cached font file list for Windows and macOS."""
+    global _PLATFORM_FONT_FILES
+    if _PLATFORM_FONT_FILES is None:
+        if sys.platform.startswith("win"):
+            _PLATFORM_FONT_FILES = _windows_font_files()
+        elif sys.platform == "darwin":
+            _PLATFORM_FONT_FILES = _macos_font_files()
+        else:
+            _PLATFORM_FONT_FILES = []
+    return _PLATFORM_FONT_FILES
+
+
+def _default_font(size: int) -> FontType:
+    """Load Pillow's default font at the requested size when supported."""
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 
 class FontStyle(Enum):
@@ -92,6 +332,28 @@ class TextOverlay:
 
     # --- Font resolution ---
 
+    @staticmethod
+    def _try_load_font(name, size: int) -> Optional[FontType]:
+        """Load a font file, returning None when it cannot be opened.
+
+        A second attempt passes the file contents as a stream: FreeType's own
+        path handling fails for some non-ASCII Windows paths, while Pillow can
+        load the same bytes from memory.
+        """
+        try:
+            return ImageFont.truetype(name, size)
+        except Exception:
+            pass
+
+        path = os.fspath(name)
+        if not os.path.isfile(path):
+            return None
+        try:
+            with open(path, "rb") as handle:
+                return ImageFont.truetype(io.BytesIO(handle.read()), size)
+        except Exception:
+            return None
+
     def _load_system_font(self, size: int) -> Optional[FontType]:
         """Load a system font by family name, trying the styled variant first."""
         family = (self.font_family or "").strip()
@@ -100,61 +362,110 @@ class TextOverlay:
 
         style = (self.font_style or "").strip()
         suffix = self.STYLE_SUFFIXES.get(style, "")
+        cache_key = (family, style)
+
+        if cache_key in _FONT_PATH_CACHE:
+            cached_path = _FONT_PATH_CACHE[cache_key]
+            if cached_path is None:
+                return None
+            font = self._try_load_font(cached_path, size)
+            if font is not None:
+                return font
+            _FONT_PATH_CACHE.pop(cache_key, None)
 
         for name in ([family + suffix] if suffix else []) + [family]:
-            try:
-                font = ImageFont.truetype(name, size)
+            font = self._try_load_font(name, size)
+            if font is not None:
                 logger.debug(f"Loaded system font: {name}")
+                _FONT_PATH_CACHE[cache_key] = getattr(font, "path", None) or name
                 return font
-            except Exception:
-                continue
 
         fc_style = self.FC_STYLE_NAMES.get(style, "Regular")
         for path in self._fontconfig_candidates(family, fc_style):
-            try:
-                font = ImageFont.truetype(path, size)
+            font = self._try_load_font(path, size)
+            if font is not None:
                 logger.debug(f"Loaded system font: {path}")
+                _FONT_PATH_CACHE[cache_key] = str(path)
                 return font
-            except Exception:
-                continue
 
-        logger.debug(f"Could not resolve system font family: {family}")
+        _FONT_PATH_CACHE[cache_key] = None
+        if family not in _WARNED_UNRESOLVED_FAMILIES:
+            logger.warning(
+                "Could not resolve system font family %r; using fallback",
+                family,
+            )
+            _WARNED_UNRESOLVED_FAMILIES.add(family)
         return None
 
     @staticmethod
     def _fontconfig_candidates(family: str, fc_style: str) -> list:
-        """Query fontconfig for font files of a family, best style first."""
+        """Find the best face of a family, platform by platform."""
         import subprocess
 
-        try:
-            result = subprocess.run(
-                ["fc-list", f":family={family}"],
-                capture_output=True,
-                text=True,
-                timeout=5,
-            )
-        except Exception as e:
-            logger.debug(f"fontconfig query failed for {family}: {e}")
-            return []
+        cache_key = (family, fc_style)
+        cached = _FONT_CANDIDATE_CACHE.get(cache_key)
+        if cached is not None:
+            return list(cached)
 
-        exact, regular, others = [], [], []
-        for line in result.stdout.splitlines():
-            path, _, meta = line.partition(":")
-            path = path.strip()
-            if not path or not os.path.exists(path):
-                continue
-            styles = (
-                [s.strip().lower() for s in meta.split("style=")[-1].split(",")]
-                if "style=" in meta
-                else []
-            )
-            if fc_style.lower() in styles:
-                exact.append(path)
-            elif "regular" in styles:
-                regular.append(path)
-            else:
-                others.append(path)
-        return exact + regular + others
+        platform_matches = _choose_platform_font(
+            _platform_font_files(), family, fc_style
+        )
+        if platform_matches:
+            candidates = [str(path) for path in platform_matches]
+            _FONT_CANDIDATE_CACHE[cache_key] = candidates
+            return list(candidates)
+
+        # Fontconfig style names differ between families (Book, Roman,
+        # Oblique), so ask by slant and weight instead of by style name.
+        # fc-match also avoids condensed variants unless they are the best
+        # match for the family.
+        slant_weight = {
+            "Regular": "slant=roman:weight=regular",
+            "Bold": "slant=roman:weight=bold",
+            "Italic": "slant=italic:weight=regular",
+            "Bold Italic": "slant=italic:weight=bold",
+        }.get(fc_style)
+        queries = (f"{family}:{slant_weight}", family) if slant_weight else (family,)
+        candidates = []
+        seen = set()
+        for query in queries:
+            try:
+                result = subprocess.run(
+                    ["fc-match", "-f", "%{file}\t%{family}\n", query],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+            except Exception as e:
+                logger.debug(f"fontconfig query failed for {query}: {e}")
+                _FONT_CANDIDATE_CACHE[cache_key] = candidates
+                return candidates
+
+            for line in result.stdout.splitlines():
+                path, _, found_families = line.partition("\t")
+                path = path.strip()
+                families = [
+                    name.strip().lower()
+                    for name in found_families.split(",")
+                    if name.strip()
+                ]
+                if not path or path in seen:
+                    continue
+                if families and family.lower() not in families:
+                    continue
+                filename = os.path.basename(path).lower()
+                if (
+                    ("condensed" in filename or "narrow" in filename)
+                    and "condensed" not in family.lower()
+                    and "narrow" not in family.lower()
+                ):
+                    continue
+                if not os.path.exists(path):
+                    continue
+                seen.add(path)
+                candidates.append(path)
+        _FONT_CANDIDATE_CACHE[cache_key] = candidates
+        return candidates
 
     def _font_candidates(self, size: int):
         """Yield loadable fonts in priority order.
@@ -162,14 +473,15 @@ class TextOverlay:
         A custom font file comes first, then the selected system family, then
         the fallback system fonts, and finally the default PIL font.
         """
-        if self.font_path and os.path.exists(self.font_path):
-            try:
-                font = ImageFont.truetype(self.font_path, size)
-                logger.debug(f"Loaded custom font: {self.font_path}")
+        custom_path = os.path.expanduser(self.font_path) if self.font_path else None
+        if custom_path and os.path.exists(custom_path):
+            font = self._try_load_font(custom_path, size)
+            if font is not None:
+                logger.debug(f"Loaded custom font: {custom_path}")
                 yield font
-            except Exception as e:
+            else:
                 logger.warning(
-                    f"Failed to load custom font {self.font_path}: {e}. Using fallback."
+                    f"Failed to load custom font {custom_path}. Using fallback."
                 )
 
         font = self._load_system_font(size)
@@ -177,19 +489,18 @@ class TextOverlay:
             yield font
 
         for font_name in config.system_fonts:
-            try:
-                yield ImageFont.truetype(font_name, size)
-            except Exception:
-                continue
+            fallback = self._try_load_font(font_name, size)
+            if fallback is not None:
+                yield fallback
 
         logger.info("Using default PIL font")
-        yield ImageFont.load_default()
+        yield _default_font(size)
 
     def get_font(self, size: int) -> FontType:
         """Get the first loadable font from the fallback chain."""
         for font in self._font_candidates(size):
             return font
-        return ImageFont.load_default()
+        return _default_font(size)
 
     def get_font_for_text(self, size: int, text: str) -> FontType:
         """Get a font that actually renders visible glyphs for the text.
@@ -204,7 +515,7 @@ class TextOverlay:
                 return font
             source = getattr(font, "path", "default PIL font")
             logger.warning(f"Font {source} lacks glyphs for the text; trying next")
-        return last if last is not None else ImageFont.load_default()
+        return last if last is not None else _default_font(size)
 
     @staticmethod
     def _renders_text(font: FontType, text: str) -> bool:
@@ -308,19 +619,20 @@ class TextOverlay:
             A new image with the text drawn on it, or None when the text is
             empty.
         """
-        if not self.text:
+        text = expand_placeholders(self.text)
+        if not text:
             logger.warning("No text provided for overlay")
             return None
 
         img = image.copy()
         draw = ImageDraw.Draw(img)
 
-        font = self.get_font_for_text(self.font_size, self.text)
+        font = self.get_font_for_text(self.font_size, text)
         bold, italic = self._get_style_flags()
         stroke_width = self._get_stroke_width(self.font_size, bold)
 
         text_width, text_height, offset_x, offset_y = self.get_text_size(
-            draw, self.text, font, stroke_width
+            draw, text, font, stroke_width
         )
 
         # Italic shear widens the rendered text to the right
@@ -340,11 +652,12 @@ class TextOverlay:
                 offset_y,
                 font,
                 stroke_width,
+                text,
             )
         else:
             draw.text(
                 (x, y),
-                self.text,
+                text,
                 fill=self.color,
                 font=font,
                 stroke_width=stroke_width,
@@ -352,7 +665,7 @@ class TextOverlay:
             )
 
         logger.info(
-            f"Applied text overlay: '{self.text}' at position ({x}, {y}) "
+            f"Applied text overlay: '{text}' at position ({x}, {y}) "
             f"(style: {self.font_style})"
         )
         return img
@@ -368,6 +681,7 @@ class TextOverlay:
         offset_y: int,
         font: FontType,
         stroke_width: int,
+        text: str,
     ) -> None:
         """Draw text with a synthesized oblique (italic) shear."""
         pad = stroke_width + 2
@@ -377,7 +691,7 @@ class TextOverlay:
         layer_draw = ImageDraw.Draw(layer)
         layer_draw.text(
             (pad - offset_x, pad - offset_y),
-            self.text,
+            text,
             fill=self.color,
             font=font,
             stroke_width=stroke_width,

@@ -40,6 +40,8 @@
   "text.system_default": "시스템(기본값)",
   "text.select_font": "글꼴 선택",
   "text.use_system_font": "시스템 글꼴 사용",
+  "text.enable": "텍스트 사용",
+  "text.placeholder_hint": "날짜/시간 자리 표시자: ${{DD/MM/YYYY}} 및 ${{DD/MM/YYYY HH:II}}",
   "text.hint": "사용자 글꼴 파일이 글꼴 패밀리보다 우선합니다.",
   "position.top_left": "왼쪽 위",
   "position.top_right": "오른쪽 위",

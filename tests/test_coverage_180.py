@@ -248,29 +248,51 @@ class TestTextOverlay:
     def test_load_system_font_paths(self, monkeypatch):
         sentinel = object()
         o = TextOverlay(font_family="Family", font_style="Bold", font_size=20)
-        monkeypatch.setattr(TextOverlay, "_try_load_font", staticmethod(lambda name, size: sentinel), raising=False)
-        # 1.8.0 has no _try_load_font; patch ImageFont.truetype instead.
-        monkeypatch.setattr(ImageFont, "truetype", lambda name, size, **kwargs: sentinel)
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", staticmethod(lambda name, size: sentinel)
+        )
         assert o._load_system_font(20) is sentinel
 
-        monkeypatch.setattr(ImageFont, "truetype", lambda name, size: (_ for _ in ()).throw(OSError()))
-        monkeypatch.setattr(TextOverlay, "_fontconfig_candidates", staticmethod(lambda family, style: ["/tmp/font.ttf"]))
-        monkeypatch.setattr(ImageFont, "truetype", lambda name, size: sentinel if name == "/tmp/font.ttf" else (_ for _ in ()).throw(OSError()))
-        assert o._load_system_font(20) is sentinel
+        o2 = TextOverlay(font_family="Other Family", font_style="Bold", font_size=20)
+        monkeypatch.setattr(
+            TextOverlay,
+            "_fontconfig_candidates",
+            staticmethod(lambda family, style: ["/tmp/font.ttf"]),
+        )
+        monkeypatch.setattr(
+            TextOverlay,
+            "_try_load_font",
+            staticmethod(
+                lambda name, size: sentinel if name == "/tmp/font.ttf" else None
+            ),
+        )
+        assert o2._load_system_font(20) is sentinel
 
-        monkeypatch.setattr(TextOverlay, "_fontconfig_candidates", staticmethod(lambda family, style: []))
-        monkeypatch.setattr(ImageFont, "truetype", lambda name, size: (_ for _ in ()).throw(OSError()))
-        assert o._load_system_font(20) is None
+        o3 = TextOverlay(font_family="Missing Family", font_style="Bold", font_size=20)
+        monkeypatch.setattr(
+            TextOverlay, "_fontconfig_candidates", staticmethod(lambda family, style: [])
+        )
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", staticmethod(lambda name, size: None)
+        )
+        assert o3._load_system_font(20) is None
+        # The unresolved family is remembered, so a second lookup is quiet.
+        text_overlay._FONT_PATH_CACHE.clear()
+        assert o3._load_system_font(20) is None
 
     def test_font_path_failures_and_get_font_fallback(self, monkeypatch):
         sentinel = object()
         o = TextOverlay(font_family="Family", font_size=20)
         monkeypatch.setattr(
-            ImageFont,
-            "truetype",
-            lambda name, size: sentinel if name == "good" else (_ for _ in ()).throw(OSError()),
+            TextOverlay,
+            "_try_load_font",
+            staticmethod(lambda name, size: sentinel if name == "good" else None),
         )
-        monkeypatch.setattr(TextOverlay, "_fontconfig_candidates", staticmethod(lambda family, style: ["bad", "good"]))
+        monkeypatch.setattr(
+            TextOverlay,
+            "_fontconfig_candidates",
+            staticmethod(lambda family, style: ["bad", "good"]),
+        )
         assert o._load_system_font(20) is sentinel
 
         o2 = TextOverlay(font_size=20)
@@ -278,16 +300,51 @@ class TestTextOverlay:
         monkeypatch.setattr(ImageFont, "load_default", lambda: sentinel)
         assert o2.get_font(20) is sentinel
 
-    def test_fontconfig_parsing(self, tmp_path, monkeypatch):
-        exact = tmp_path / "exact.ttf"; exact.write_bytes(b"x")
+    def test_fontconfig_fc_match_parsing(self, tmp_path, monkeypatch):
+        # Keep the lookup deterministic on machines with real platform fonts.
+        monkeypatch.setattr(text_overlay, "_platform_font_files", lambda: [])
+        italic = tmp_path / "italic.ttf"; italic.write_bytes(b"x")
         regular = tmp_path / "regular.ttf"; regular.write_bytes(b"x")
-        other = tmp_path / "other.ttf"; other.write_bytes(b"x")
-        monkeypatch.chdir(tmp_path)
-        stdout = "exact.ttf:style=Bold\nregular.ttf:style=Regular\nother.ttf:style=Thin\nmissing.ttf:style=Bold\n"
-        monkeypatch.setattr(subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=stdout))
-        assert TextOverlay._fontconfig_candidates("F", "Bold") == ["exact.ttf", "regular.ttf", "other.ttf"]
-        monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError()))
-        assert TextOverlay._fontconfig_candidates("F", "Bold") == []
+        condensed = tmp_path / "dejavusanscondensed.ttf"; condensed.write_bytes(b"x")
+        foreign = tmp_path / "foreign.ttf"; foreign.write_bytes(b"x")
+        missing = tmp_path / "missing.ttf"
+
+        def fake_run(args, **kwargs):
+            query = args[-1]
+            if "slant=italic" in query:
+                stdout = f"{italic}\tDejaVu Sans\n{foreign}\tOther Family\n"
+            elif "slant=roman" in query:
+                stdout = (
+                    f"{italic}\tDejaVu Sans\n"
+                    f"{regular}\tDejaVu Sans\n"
+                    f"{condensed}\tDejaVu Sans\n"
+                    f"{missing}\tDejaVu Sans\n"
+                    f"{regular}\tDejaVu Sans\n"
+                )
+            else:
+                # The plain family query repeats the best match.
+                stdout = f"{italic}\tDejaVu Sans\n"
+            return SimpleNamespace(stdout=stdout)
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        assert TextOverlay._fontconfig_candidates("DejaVu Sans", "Italic") == [
+            str(italic)
+        ]
+        # A cached result is returned without another query.
+        assert TextOverlay._fontconfig_candidates("DejaVu Sans", "Italic") == [
+            str(italic)
+        ]
+        assert TextOverlay._fontconfig_candidates("DejaVu Sans", "Regular") == [
+            str(italic),
+            str(regular),
+        ]
+        # An unknown style asks for the family only.
+        assert TextOverlay._fontconfig_candidates("Missing", "Custom") == []
+
+        monkeypatch.setattr(
+            subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError())
+        )
+        assert TextOverlay._fontconfig_candidates("Gone", "Bold") == []
 
     def test_font_candidates(self, tmp_path, monkeypatch):
         custom = tmp_path / "custom.ttf"; custom.write_bytes(b"x")

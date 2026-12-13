@@ -11,7 +11,7 @@ class AppConfig:
     """Application configuration shared by the UI and the pipeline."""
 
     name: str = "Image Manipulator"
-    version: str = "1.8.46"
+    version: str = "1.9.0"
     default_language: str = "en"
     default_check_updates: bool = True
     window_width: int = 1100
@@ -55,6 +55,7 @@ class AppConfig:
     )
 
     # Text styling defaults
+    default_text_enabled: bool = True
     default_text: str = "Your text"
     default_color: str = "#FFFFFF"
     default_font_size: int = 40

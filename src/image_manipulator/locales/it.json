@@ -40,6 +40,8 @@
   "text.system_default": "Sistema (predefinito)",
   "text.select_font": "Seleziona carattere",
   "text.use_system_font": "Usa carattere di sistema",
+  "text.enable": "Attiva testo",
+  "text.placeholder_hint": "Segnaposto data/ora: ${{DD/MM/YYYY}} e ${{DD/MM/YYYY HH:II}}",
   "text.hint": "Un file di carattere personalizzato ha la precedenza sulla famiglia di caratteri.",
   "position.top_left": "in alto a sinistra",
   "position.top_right": "in alto a destra",

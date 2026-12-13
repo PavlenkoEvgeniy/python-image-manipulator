@@ -40,6 +40,8 @@
   "text.system_default": "Sistem (varsayılan)",
   "text.select_font": "Yazı tipi seç",
   "text.use_system_font": "Sistem yazı tipini kullan",
+  "text.enable": "Metni etkinleştir",
+  "text.placeholder_hint": "Tarih/saat yer tutucuları: ${{DD/MM/YYYY}} ve ${{DD/MM/YYYY HH:II}}",
   "text.hint": "Özel bir yazı tipi dosyası, yazı tipi ailesinden önceliklidir.",
   "position.top_left": "sol üst",
   "position.top_right": "sağ üst",

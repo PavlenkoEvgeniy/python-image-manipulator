@@ -40,6 +40,8 @@
   "text.system_default": "Системний (типово)",
   "text.select_font": "Вибрати шрифт",
   "text.use_system_font": "Використовувати системний шрифт",
+  "text.enable": "Наносити текст",
+  "text.placeholder_hint": "Підстановка дати й часу: ${{DD/MM/YYYY}} і ${{DD/MM/YYYY HH:II}}",
   "text.hint": "Файл власного шрифту має пріоритет над сімейством шрифтів.",
   "position.top_left": "верхній лівий",
   "position.top_right": "верхній правий",

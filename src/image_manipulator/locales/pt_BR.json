@@ -40,6 +40,8 @@
   "text.system_default": "Sistema (padrão)",
   "text.select_font": "Selecionar fonte",
   "text.use_system_font": "Usar fonte do sistema",
+  "text.enable": "Ativar texto",
+  "text.placeholder_hint": "Marcadores de data/hora: ${{DD/MM/YYYY}} e ${{DD/MM/YYYY HH:II}}",
   "text.hint": "Um arquivo de fonte personalizado tem prioridade sobre a família de fontes.",
   "position.top_left": "superior esquerdo",
   "position.top_right": "superior direito",

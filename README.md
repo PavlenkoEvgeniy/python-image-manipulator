@@ -44,15 +44,21 @@ resizing. EXIF orientation has already been baked in by that point, so the
 real display orientation is used. Square and landscape images are left
 unchanged.
 
-**Filenames:** `<name>_<width>x<height>_text.<ext>` — the parts are configurable:
+**Filenames:** `<name>_<width>x<height>.<ext>` — the size part is optional:
 
 | Setting | Filename part |
 |---------|---------------|
 | “Add size to filename” | `_<width>x<height>` |
-| Non-empty text | `_text` |
 
-For example: `photo_800x600_text.jpg`. If a file with that name already exists
-in the output folder, a numeric suffix is added: `photo_800x600_text_1.jpg`.
+For example: `photo_800x600.jpg`. If a file with that name already exists
+in the output folder, a numeric suffix is added: `photo_800x600_1.jpg`.
+
+**Text overlay:** the Text tab has an “Enable text overlay” switch. Turn it
+off when you only need resizing; the text fields are disabled and no text is
+drawn. Date and time can be inserted into the text with `${...}` placeholders:
+`${DD/MM/YYYY}` expands to today's date (for example `11/12/2026`) and
+`${DD/MM/YYYY HH:II}` adds the current time. Supported tokens are `YYYY`,
+`YY`, `MM` (month), `DD`, `HH` (24-hour), `II` (minutes) and `SS`.
 
 **Overwriting:** with “Overwrite original files” enabled, the result replaces
 the original file and keeps its original format. Otherwise, results are written
@@ -73,7 +79,7 @@ is restarted. On the first launch the language is taken from the OS locale and
 falls back to English.
 
 Output filenames and the default output folder stay language-neutral
-(`_text`, `processed_images`). Translations other than English and Russian are
+(`processed_images`). Translations other than English and Russian are
 best-effort drafts and may need native review.
 
 ## 🔄 Update Check
@@ -223,7 +229,7 @@ default while the remaining settings load as-is.
 
 ## ℹ️ About
 
-- **Version:** 1.8.46
+- **Version:** 1.9.0
 - **License:** MIT
 - **Author:** Pavlenko Evgeniy
 - **Email:** [pavlenkoevgeniy85@gmail.com](mailto:pavlenkoevgeniy85@gmail.com)

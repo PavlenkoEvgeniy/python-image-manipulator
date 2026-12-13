@@ -197,6 +197,35 @@ class TestImageList:
         assert application.current_index == -1
 
 
+class TestTextOverlayToggle:
+    def test_toggle_disables_controls_and_overlay(self, app):
+        application, _ = app
+
+        assert application._build_manipulator().text_overlay is not None
+        assert str(application.text_entry.cget("state")) == "normal"
+
+        application.enable_text_var.set(False)
+
+        assert application._build_manipulator().text_overlay is None
+        assert str(application.text_entry.cget("state")) == "disabled"
+
+        application.enable_text_var.set(True)
+
+        assert application._build_manipulator().text_overlay is not None
+        assert str(application.text_entry.cget("state")) == "normal"
+
+    def test_snapshot_and_reset_include_the_toggle(self, app):
+        application, _ = app
+        application.enable_text_var.set(False)
+
+        assert application._get_settings_snapshot()["text_enabled"] is False
+
+        application._reset_settings_widgets()
+
+        assert application.enable_text_var.get() is True
+        assert application._get_settings_snapshot()["text_enabled"] is True
+
+
 class TestSettingsAndTextHandlers:
     def test_save_apply_reset(self, app, monkeypatch, tmp_path):
         application, _ = app
@@ -215,6 +244,11 @@ class TestSettingsAndTextHandlers:
         settings["font_path"] = "/missing/font.ttf"
         application._apply_saved_settings(settings)
         assert application.font_path is None
+
+        settings = settings_store.default_settings()
+        settings["text_enabled"] = False
+        application._apply_saved_settings(settings)
+        assert str(application.text_entry.cget("state")) == "disabled"
 
         monkeypatch.setattr(ui.messagebox, "askyesno", lambda *a, **k: False)
         application.reset_settings()

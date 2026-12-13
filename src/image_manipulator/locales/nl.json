@@ -40,6 +40,8 @@
   "text.system_default": "Systeem (standaard)",
   "text.select_font": "Lettertype selecteren",
   "text.use_system_font": "Systeemlettertype gebruiken",
+  "text.enable": "Tekst inschakelen",
+  "text.placeholder_hint": "Datum-/tijdplaceholders: ${{DD/MM/YYYY}} en ${{DD/MM/YYYY HH:II}}",
   "text.hint": "Een eigen lettertypebestand heeft voorrang boven de letterfamilie.",
   "position.top_left": "linksboven",
   "position.top_right": "rechtsboven",

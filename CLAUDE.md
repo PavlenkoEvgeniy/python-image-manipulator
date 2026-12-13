@@ -52,8 +52,10 @@ deliberately independent of Tkinter:
 
 - `resize.py` — aspect-ratio-aware dimension calculation and Lanczos resampling.
 - `text_overlay.py` — font fallback chain (custom file → system family → fallback
-  fonts → PIL default), glyph-coverage probe so a font without the needed glyphs is
-  skipped, synthesized Bold (stroke) and Italic (shear), and text placement.
+  fonts → PIL default), family-to-file resolution through fontconfig and the
+  Windows/macOS font directories, glyph-coverage probe so a font without the needed
+  glyphs is skipped, synthesized Bold (stroke) and Italic (shear), `${...}` date/time
+  placeholder expansion, and text placement.
 - `pipeline.py` — the single source of truth for processing order:
   normalize color mode → optional portrait rotation → resize → text → save.
   `load_image()` bakes EXIF orientation into pixels and normalizes palette/CMYK/16-bit
@@ -82,8 +84,8 @@ deliberately independent of Tkinter:
 - `resize.py`, `text_overlay.py`, and `pipeline.py` must not import Tkinter; keep
   processing logic testable without a display.
 - `ImageManipulator.render()` must not mutate its input image.
-- Output filenames are `<stem>_<WxH>_text.<ext>`, with the dimensions and `_text` parts
-  conditional. Existing files in the output folder get `_1`, `_2`, … instead of being
+- Output filenames are `<stem>_<WxH>.<ext>`, with the dimensions part conditional.
+  Existing files in the output folder get `_1`, `_2`, … instead of being
   overwritten. `overwrite=True` writes to the original path and keeps its format when
   the suffix is a known output format.
 - `center_over_parent` takes keyword-only `window` and `parent`. Passing them
@@ -97,8 +99,13 @@ deliberately independent of Tkinter:
 - **Settings and the pipeline store canonical English tokens.** `position` and
   `font_style` in `settings.json` and `TextOverlay` are always `bottom right`,
   `Bold`, …; comboboxes show translated labels and convert with `translate_enum` /
-  `canonical_enum`. Output filenames (`_text`) and `processed_images` are never
-  localized.
+  `canonical_enum`. Output filenames and `processed_images` are never localized.
+- **Text can be disabled entirely.** `text_enabled` is persisted; when it is false the
+  UI passes `text_overlay=None` so the pipeline only resizes. The text controls are
+  disabled while the switch is off.
+- **Date/time placeholders are expanded in the processing core**, not in the UI:
+  `TextOverlay.apply_text()` expands `${...}` tokens so batch output uses the moment
+  each image is processed.
 - **The default output folder is `processed_images` on the Desktop** (`~/Desktop`
   or `%USERPROFILE%\Desktop`), falling back to the home directory when no Desktop
   folder exists. Never default to the directory of an installed binary: `/usr/bin`

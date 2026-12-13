@@ -139,6 +139,7 @@ class ManipulatorApp:
         self.jpeg_quality_var = tk.StringVar(value=str(config.default_jpeg_quality))
 
         # Text settings
+        self.enable_text_var = tk.BooleanVar(value=config.default_text_enabled)
         self.text_var = tk.StringVar(value=config.default_text)
         self.text_color = config.default_color
         self.position_var = tk.StringVar(
@@ -151,6 +152,7 @@ class ManipulatorApp:
             value=translate_enum("font_style", config.default_font_style)
         )
         self.font_size_var = tk.StringVar(value=str(config.default_font_size))
+        self._text_controls = []
 
         # Output
         self.output_dir_var = tk.StringVar(value=self._default_output_dir())
@@ -363,13 +365,21 @@ class ManipulatorApp:
         tab.columnconfigure(1, weight=1)
         tab.columnconfigure(3, weight=1)
 
-        ttk.Label(tab, text=tr("text.label")).grid(row=0, column=0, sticky="w", pady=5)
-        ttk.Entry(tab, textvariable=self.text_var).grid(
-            row=0, column=1, columnspan=3, sticky="ew", padx=5, pady=5
+        ttk.Checkbutton(
+            tab,
+            text=tr("text.enable"),
+            variable=self.enable_text_var,
+        ).grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 5))
+
+        ttk.Label(tab, text=tr("text.label")).grid(row=1, column=0, sticky="w", pady=5)
+        self.text_entry = ttk.Entry(tab, textvariable=self.text_var)
+        self.text_entry.grid(
+            row=1, column=1, columnspan=3, sticky="ew", padx=5, pady=5
         )
+        self._text_controls.append((self.text_entry, "normal"))
 
         ttk.Label(tab, text=tr("text.color")).grid(
-            row=1, column=0, sticky="w", pady=5
+            row=2, column=0, sticky="w", pady=5
         )
         self.color_preview = tk.Label(
             tab,
@@ -379,48 +389,54 @@ class ManipulatorApp:
             relief=tk.RIDGE,
             bd=2,
         )
-        self.color_preview.grid(row=1, column=1, sticky="w", padx=5, pady=5)
-        ttk.Button(tab, text=tr("text.choose_color"), command=self.choose_color).grid(
-            row=1, column=2, columnspan=2, sticky="w", pady=5
+        self.color_preview.grid(row=2, column=1, sticky="w", padx=5, pady=5)
+        choose_color_button = ttk.Button(
+            tab, text=tr("text.choose_color"), command=self.choose_color
         )
+        choose_color_button.grid(row=2, column=2, columnspan=2, sticky="w", pady=5)
+        self._text_controls.append((choose_color_button, "normal"))
 
         ttk.Label(tab, text=tr("text.position")).grid(
-            row=2, column=0, sticky="w", pady=5
+            row=3, column=0, sticky="w", pady=5
         )
-        ttk.Combobox(
+        position_combo = ttk.Combobox(
             tab,
             textvariable=self.position_var,
             values=[translate_enum("position", value) for value in config.text_positions],
             state="readonly",
             width=16,
-        ).grid(row=2, column=1, sticky="w", padx=5, pady=5)
+        )
+        position_combo.grid(row=3, column=1, sticky="w", padx=5, pady=5)
+        self._text_controls.append((position_combo, "readonly"))
 
         ttk.Label(tab, text=tr("text.font_style")).grid(
-            row=2, column=2, sticky="w", padx=(16, 0), pady=5
+            row=3, column=2, sticky="w", padx=(16, 0), pady=5
         )
-        ttk.Combobox(
+        style_combo = ttk.Combobox(
             tab,
             textvariable=self.font_style_var,
             values=[translate_enum("font_style", value) for value in config.font_styles],
             state="readonly",
             width=16,
-        ).grid(row=2, column=3, sticky="w", padx=5, pady=5)
+        )
+        style_combo.grid(row=3, column=3, sticky="w", padx=5, pady=5)
+        self._text_controls.append((style_combo, "readonly"))
 
         ttk.Label(tab, text=tr("text.offset_up")).grid(
-            row=3, column=0, sticky="w", pady=5
+            row=4, column=0, sticky="w", pady=5
         )
-        ttk.Entry(tab, textvariable=self.offset_up_var, width=12).grid(
-            row=3, column=1, sticky="w", padx=5, pady=5
-        )
+        offset_up_entry = ttk.Entry(tab, textvariable=self.offset_up_var, width=12)
+        offset_up_entry.grid(row=4, column=1, sticky="w", padx=5, pady=5)
+        self._text_controls.append((offset_up_entry, "normal"))
 
         ttk.Label(tab, text=tr("text.offset_left")).grid(
-            row=3, column=2, sticky="w", padx=(16, 0), pady=5
+            row=4, column=2, sticky="w", padx=(16, 0), pady=5
         )
-        ttk.Entry(tab, textvariable=self.offset_left_var, width=12).grid(
-            row=3, column=3, sticky="w", padx=5, pady=5
-        )
+        offset_left_entry = ttk.Entry(tab, textvariable=self.offset_left_var, width=12)
+        offset_left_entry.grid(row=4, column=3, sticky="w", padx=5, pady=5)
+        self._text_controls.append((offset_left_entry, "normal"))
 
-        ttk.Label(tab, text=tr("text.font")).grid(row=4, column=0, sticky="w", pady=5)
+        ttk.Label(tab, text=tr("text.font")).grid(row=5, column=0, sticky="w", pady=5)
         self.font_family_combo = ttk.Combobox(
             tab,
             textvariable=self.font_family_var,
@@ -428,38 +444,51 @@ class ManipulatorApp:
             width=22,
             postcommand=self._refresh_font_families,
         )
-        self.font_family_combo.grid(row=4, column=1, sticky="ew", padx=5, pady=5)
+        self.font_family_combo.grid(row=5, column=1, sticky="ew", padx=5, pady=5)
+        self._text_controls.append((self.font_family_combo, "normal"))
 
         ttk.Label(tab, text=tr("text.font_size")).grid(
-            row=4, column=2, sticky="w", padx=(16, 0), pady=5
+            row=5, column=2, sticky="w", padx=(16, 0), pady=5
         )
-        ttk.Spinbox(
+        font_size_spinbox = ttk.Spinbox(
             tab,
             from_=config.min_font_size,
             to=config.max_font_size,
             textvariable=self.font_size_var,
             width=12,
-        ).grid(row=4, column=3, sticky="w", padx=5, pady=5)
+        )
+        font_size_spinbox.grid(row=5, column=3, sticky="w", padx=5, pady=5)
+        self._text_controls.append((font_size_spinbox, "normal"))
 
         ttk.Label(tab, text=tr("text.font_file")).grid(
-            row=5, column=0, sticky="w", pady=5
+            row=6, column=0, sticky="w", pady=5
         )
         self.font_file_label = ttk.Label(
             tab, text=tr("text.system_default"), width=22
         )
-        self.font_file_label.grid(row=5, column=1, sticky="w", padx=5, pady=5)
-        ttk.Button(tab, text=tr("text.select_font"), command=self.choose_font).grid(
-            row=5, column=2, sticky="w", padx=(16, 0), pady=5
+        self.font_file_label.grid(row=6, column=1, sticky="w", padx=5, pady=5)
+        self._text_controls.append((self.font_file_label, "normal"))
+        select_font_button = ttk.Button(
+            tab, text=tr("text.select_font"), command=self.choose_font
         )
-        ttk.Button(
+        select_font_button.grid(row=6, column=2, sticky="w", padx=(16, 0), pady=5)
+        self._text_controls.append((select_font_button, "normal"))
+        use_system_font_button = ttk.Button(
             tab, text=tr("text.use_system_font"), command=self.use_system_font
-        ).grid(row=5, column=3, sticky="w", padx=5, pady=5)
+        )
+        use_system_font_button.grid(row=6, column=3, sticky="w", padx=5, pady=5)
+        self._text_controls.append((use_system_font_button, "normal"))
 
         ttk.Label(
             tab,
             text=tr("text.hint"),
             foreground="#666666",
-        ).grid(row=6, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        ).grid(row=7, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        ttk.Label(
+            tab,
+            text=tr("text.placeholder_hint"),
+            foreground="#666666",
+        ).grid(row=8, column=0, columnspan=4, sticky="w", pady=(2, 0))
 
     def _create_preview_section(self, parent: ttk.Frame) -> None:
         """Create the preview panel."""
@@ -577,8 +606,15 @@ class ManipulatorApp:
         ):
             var.trace_add("write", self._on_setting_changed)
 
+        self.enable_text_var.trace_add("write", self._on_text_enabled_changed)
+
         self.width_var.trace_add("write", self._on_dimension_changed)
         self.height_var.trace_add("write", self._on_dimension_changed)
+
+    def _on_text_enabled_changed(self, *_args) -> None:
+        """Enable or disable the text controls and refresh the preview."""
+        self._update_text_controls_state()
+        self._on_setting_changed()
 
     def _on_dimension_changed(self, *_args) -> None:
         """Mark the preset as custom when width or height is edited."""
@@ -847,6 +883,7 @@ class ManipulatorApp:
                 self.jpeg_quality_var, config.default_jpeg_quality,
                 config.min_jpeg_quality, config.max_jpeg_quality,
             ),
+            "text_enabled": bool(self.enable_text_var.get()),
             "text": self.text_var.get(),
             "color": self.text_color,
             "font_family": (
@@ -884,6 +921,7 @@ class ManipulatorApp:
         self.output_format_var.set(saved["output_format"])
         self.jpeg_quality_var.set(str(saved["jpeg_quality"]))
 
+        self.enable_text_var.set(saved["text_enabled"])
         self.text_var.set(saved["text"])
         self.text_color = saved["color"]
         self.color_preview.config(bg=self.text_color)
@@ -900,10 +938,9 @@ class ManipulatorApp:
             self.font_path = None
         if self.font_path:
             self.font_file_label.config(text=os.path.basename(self.font_path))
-            self.font_family_combo.config(state="disabled")
         else:
             self.font_file_label.config(text=tr("text.system_default"))
-            self.font_family_combo.config(state="normal")
+        self._update_text_controls_state()
 
         self.output_dir_var.set(saved["output_dir"] or self._default_output_dir())
         self.overwrite_var.set(saved["overwrite"])
@@ -933,6 +970,7 @@ class ManipulatorApp:
         self.output_format_var.set(config.default_output_format)
         self.jpeg_quality_var.set(str(config.default_jpeg_quality))
 
+        self.enable_text_var.set(config.default_text_enabled)
         self.text_var.set(config.default_text)
         self.text_color = config.default_color
         self.color_preview.config(bg=self.text_color)
@@ -947,7 +985,7 @@ class ManipulatorApp:
 
         self.font_path = None
         self.font_file_label.config(text=tr("text.system_default"))
-        self.font_family_combo.config(state="normal")
+        self._update_text_controls_state()
 
         self.output_dir_var.set(self._default_output_dir())
         self.overwrite_var.set(False)
@@ -966,6 +1004,17 @@ class ManipulatorApp:
             self.color_preview.config(bg=self.text_color)
             self._on_setting_changed()
 
+    def _update_text_controls_state(self) -> None:
+        """Disable the text controls when the overlay is turned off."""
+        enabled = bool(self.enable_text_var.get())
+        for widget, state in self._text_controls:
+            widget.config(state=state if enabled else "disabled")
+        if enabled:
+            # A custom font file owns the selection until it is dropped.
+            self.font_family_combo.config(
+                state="disabled" if self.font_path else "normal"
+            )
+
     def choose_font(self) -> None:
         """Pick a custom .ttf/.otf font file."""
         path = filedialog.askopenfilename(
@@ -976,14 +1025,14 @@ class ManipulatorApp:
             return
         self.font_path = path
         self.font_file_label.config(text=os.path.basename(path))
-        self.font_family_combo.config(state="disabled")
+        self._update_text_controls_state()
         self._on_setting_changed()
 
     def use_system_font(self) -> None:
         """Drop the custom font file and use the selected family again."""
         self.font_path = None
         self.font_file_label.config(text=tr("text.system_default"))
-        self.font_family_combo.config(state="normal")
+        self._update_text_controls_state()
         self._on_setting_changed()
 
     def _system_font_families(self) -> list:
@@ -1175,24 +1224,26 @@ class ManipulatorApp:
 
     def _build_manipulator(self) -> ImageManipulator:
         """Build a pipeline instance from the current widget values."""
-        text_overlay = TextOverlay(
-            text=self.text_var.get(),
-            color=self.text_color,
-            font_family=self.font_family_var.get().strip() or None,
-            font_path=self.font_path,
-            font_size=self._int_value(
-                self.font_size_var, config.default_font_size,
-                config.min_font_size, config.max_font_size,
-            ),
-            font_style=canonical_enum("font_style", self.font_style_var.get()),
-            position=canonical_enum("position", self.position_var.get()),
-            offset_up=self._int_value(
-                self.offset_up_var, config.default_offset_up, 0
-            ),
-            offset_left=self._int_value(
-                self.offset_left_var, config.default_offset_left, 0
-            ),
-        )
+        text_overlay = None
+        if self.enable_text_var.get():
+            text_overlay = TextOverlay(
+                text=self.text_var.get(),
+                color=self.text_color,
+                font_family=self.font_family_var.get().strip() or None,
+                font_path=self.font_path,
+                font_size=self._int_value(
+                    self.font_size_var, config.default_font_size,
+                    config.min_font_size, config.max_font_size,
+                ),
+                font_style=canonical_enum("font_style", self.font_style_var.get()),
+                position=canonical_enum("position", self.position_var.get()),
+                offset_up=self._int_value(
+                    self.offset_up_var, config.default_offset_up, 0
+                ),
+                offset_left=self._int_value(
+                    self.offset_left_var, config.default_offset_left, 0
+                ),
+            )
 
         return ImageManipulator(
             target_width=self._int_value(

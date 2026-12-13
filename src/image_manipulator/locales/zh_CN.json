@@ -40,6 +40,8 @@
   "text.system_default": "系统（默认）",
   "text.select_font": "选择字体",
   "text.use_system_font": "使用系统字体",
+  "text.enable": "启用文字",
+  "text.placeholder_hint": "日期/时间占位符：${{DD/MM/YYYY}} 和 ${{DD/MM/YYYY HH:II}}",
   "text.hint": "自定义字体文件优先于字体族。",
   "position.top_left": "左上",
   "position.top_right": "右上",

@@ -40,6 +40,8 @@
   "text.system_default": "System (default)",
   "text.select_font": "Select font",
   "text.use_system_font": "Use system font",
+  "text.enable": "Enable text overlay",
+  "text.placeholder_hint": "Date/time placeholders: ${{DD/MM/YYYY}} and ${{DD/MM/YYYY HH:II}}",
   "text.hint": "A custom font file takes precedence over the font family.",
   "position.top_left": "top left",
   "position.top_right": "top right",

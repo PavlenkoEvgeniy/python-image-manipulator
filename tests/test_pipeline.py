@@ -134,7 +134,7 @@ class TestProcessPath:
         result = manipulator.process_path(source, output_dir)
 
         assert result.success is True
-        assert result.output_path == output_dir / "photo_200x100_text.jpg"
+        assert result.output_path == output_dir / "photo_200x100.jpg"
         assert result.output_path.is_file()
         with Image.open(result.output_path) as saved:
             assert saved.size == (200, 100)
@@ -164,7 +164,7 @@ class TestProcessPath:
 
         result = manipulator.process_path(source, tmp_path / "out")
 
-        assert result.output_path.name == "photo_text.png"
+        assert result.output_path.name == "photo.png"
 
     def test_overwrite_keeps_original_path_and_format(self, tmp_path):
         source = _make_image(tmp_path / "photo.png")
@@ -203,7 +203,7 @@ class TestProcessPath:
         source = _make_image(tmp_path / "photo.png")
         output_dir = tmp_path / "out"
         output_dir.mkdir()
-        existing = output_dir / "photo_200x100_text.jpg"
+        existing = output_dir / "photo_200x100.jpg"
         existing.write_bytes(b"previous result")
 
         manipulator = ImageManipulator(
@@ -214,7 +214,7 @@ class TestProcessPath:
         result = manipulator.process_path(source, output_dir)
 
         assert result.success is True
-        assert result.output_path == output_dir / "photo_200x100_text_1.jpg"
+        assert result.output_path == output_dir / "photo_200x100_1.jpg"
         assert existing.read_bytes() == b"previous result"
 
     def test_output_directory_is_created(self, tmp_path):

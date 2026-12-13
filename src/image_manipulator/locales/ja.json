@@ -40,6 +40,8 @@
   "text.system_default": "システム（既定）",
   "text.select_font": "フォントを選択",
   "text.use_system_font": "システムフォントを使用",
+  "text.enable": "テキストを有効にする",
+  "text.placeholder_hint": "日付/時刻のプレースホルダー: ${{DD/MM/YYYY}} と ${{DD/MM/YYYY HH:II}}",
   "text.hint": "カスタムフォントファイルはフォントファミリーより優先されます。",
   "position.top_left": "左上",
   "position.top_right": "右上",

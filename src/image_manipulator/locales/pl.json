@@ -40,6 +40,8 @@
   "text.system_default": "Systemowa (domyślna)",
   "text.select_font": "Wybierz czcionkę",
   "text.use_system_font": "Użyj czcionki systemowej",
+  "text.enable": "Włącz tekst",
+  "text.placeholder_hint": "Symbole daty/godziny: ${{DD/MM/YYYY}} i ${{DD/MM/YYYY HH:II}}",
   "text.hint": "Własny plik czcionki ma pierwszeństwo przed rodziną czcionki.",
   "position.top_left": "lewy górny",
   "position.top_right": "prawy górny",

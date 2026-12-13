@@ -156,11 +156,12 @@ def tr(key: str, **kwargs: object) -> str:
         logger.warning("Missing translation key: %s", key)
         return key
 
-    if kwargs:
-        try:
-            return text.format(**kwargs)
-        except (KeyError, IndexError, ValueError) as exc:
-            logger.warning("Bad placeholders for %s: %s", key, exc)
+    # Formatting is unconditional so catalogs can write a literal brace pair
+    # as ``{{``, for example to show a ``${...}`` placeholder example.
+    try:
+        return text.format(**kwargs)
+    except (KeyError, IndexError, ValueError) as exc:
+        logger.warning("Bad placeholders for %s: %s", key, exc)
     return text
 
 

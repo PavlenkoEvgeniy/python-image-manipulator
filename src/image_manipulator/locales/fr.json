@@ -40,6 +40,8 @@
   "text.system_default": "Système (par défaut)",
   "text.select_font": "Choisir une police",
   "text.use_system_font": "Utiliser la police système",
+  "text.enable": "Activer le texte",
+  "text.placeholder_hint": "Variables date/heure : ${{DD/MM/YYYY}} et ${{DD/MM/YYYY HH:II}}",
   "text.hint": "Un fichier de police personnalisé est prioritaire sur la famille de polices.",
   "position.top_left": "en haut à gauche",
   "position.top_right": "en haut à droite",

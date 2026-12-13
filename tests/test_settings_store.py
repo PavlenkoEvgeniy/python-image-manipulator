@@ -19,6 +19,7 @@ def _full_settings():
             "rotate_portrait": True,
             "output_format": "PNG",
             "jpeg_quality": 80,
+            "text_enabled": False,
             "text": "Hello",
             "color": "#123456",
             "font_family": "DejaVu Sans",
@@ -69,6 +70,7 @@ class TestValidation:
                 "rotate_portrait": "yes",
                 "output_format": "GIF",
                 "jpeg_quality": 0,
+                "text_enabled": "yes",
                 "text": 42,
                 "color": "red",
                 "font_family": 7,
@@ -95,6 +97,7 @@ class TestValidation:
         )
         assert result["output_format"] == config.default_output_format
         assert result["jpeg_quality"] == config.min_jpeg_quality
+        assert result["text_enabled"] is config.default_text_enabled
         assert result["text"] == config.default_text
         assert result["color"] == config.default_color
         assert result["font_family"] == config.default_font_family

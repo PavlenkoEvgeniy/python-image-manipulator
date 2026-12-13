@@ -40,6 +40,8 @@
   "text.system_default": "System (default)",
   "text.select_font": "Pumili ng Font",
   "text.use_system_font": "Gamitin ang System Font",
+  "text.enable": "Paganahin ang teksto",
+  "text.placeholder_hint": "Mga placeholder ng petsa/oras: ${{DD/MM/YYYY}} at ${{DD/MM/YYYY HH:II}}",
   "text.hint": "Mas nauuna ang custom na file ng font kaysa sa font family.",
   "position.top_left": "kaliwang itaas",
   "position.top_right": "kanang itaas",

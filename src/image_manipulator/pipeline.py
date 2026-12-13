@@ -231,8 +231,6 @@ class ImageManipulator:
         parts = [input_path.stem]
         if self.add_dimensions_to_filename:
             parts.append(f"{rendered.width}x{rendered.height}")
-        if self.has_text():
-            parts.append("text")
 
         stem = "_".join(parts)
         extension = self.output_format.extension

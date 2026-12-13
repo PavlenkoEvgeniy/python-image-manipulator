@@ -52,6 +52,7 @@ def default_settings() -> dict:
         "rotate_portrait": config.default_rotate_portrait_to_landscape,
         "output_format": config.default_output_format,
         "jpeg_quality": config.default_jpeg_quality,
+        "text_enabled": config.default_text_enabled,
         "text": config.default_text,
         "color": config.default_color,
         "font_family": config.default_font_family,
@@ -129,6 +130,9 @@ def validate_settings(raw: dict) -> dict:
     )
 
     # Text styling
+    settings["text_enabled"] = _bool(
+        raw, "text_enabled", config.default_text_enabled
+    )
     settings["text"] = _string(raw, "text", config.default_text)
 
     color = raw.get("color")

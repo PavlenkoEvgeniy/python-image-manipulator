@@ -40,6 +40,8 @@
   "text.system_default": "System (Standard)",
   "text.select_font": "Schrift auswählen",
   "text.use_system_font": "Systemschrift verwenden",
+  "text.enable": "Text aktivieren",
+  "text.placeholder_hint": "Datum/Uhrzeit-Platzhalter: ${{DD/MM/YYYY}} und ${{DD/MM/YYYY HH:II}}",
   "text.hint": "Eine benutzerdefinierte Schriftdatei hat Vorrang vor der Schriftfamilie.",
   "position.top_left": "oben links",
   "position.top_right": "oben rechts",

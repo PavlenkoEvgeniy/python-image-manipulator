@@ -40,6 +40,8 @@
   "text.system_default": "Sistem (bawaan)",
   "text.select_font": "Pilih font",
   "text.use_system_font": "Gunakan font sistem",
+  "text.enable": "Aktifkan teks",
+  "text.placeholder_hint": "Placeholder tanggal/waktu: ${{DD/MM/YYYY}} dan ${{DD/MM/YYYY HH:II}}",
   "text.hint": "Berkas font kustom lebih diutamakan daripada keluarga font.",
   "position.top_left": "kiri atas",
   "position.top_right": "kanan atas",
