@@ -66,6 +66,7 @@
   "status.ready": "Ready",
   "status.checking_updates": "Checking for updates…",
   "status.preview_failed": "Preview failed: {error}",
+  "status.font_fallback": "Font “{family}” is not available; using a fallback font.",
   "status.added": "Added images: {count}",
   "status.settings_reset": "Settings reset to defaults",
   "status.processing": "Processing…",

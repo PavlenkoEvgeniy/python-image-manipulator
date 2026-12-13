@@ -682,16 +682,31 @@ class ManipulatorApp:
             return
 
         try:
-            rendered = self._build_manipulator().render(self.original_image)
+            manipulator = self._build_manipulator()
+            font_warning = self._font_fallback_message(manipulator)
+            rendered = manipulator.render(self.original_image)
         except Exception as e:
             logger.exception("Preview failed")
             self.status_var.set(tr("status.preview_failed", error=e))
             return
 
+        if font_warning:
+            self.status_var.set(font_warning)
         self.output_size_var.set(
             tr("preview.output_size", width=rendered.width, height=rendered.height)
         )
         self._show_image(rendered)
+
+    def _font_fallback_message(self, manipulator: ImageManipulator) -> Optional[str]:
+        """Explain a selected font family that cannot be resolved."""
+        overlay = manipulator.text_overlay
+        if overlay is None or not manipulator.has_text():
+            return None
+        if overlay.font_path or not overlay.font_family:
+            return None
+        if overlay.resolve_font_file(overlay.font_size) is not None:
+            return None
+        return tr("status.font_fallback", family=overlay.font_family)
 
     def _show_image(self, image: Image.Image) -> None:
         """Fit an image into the preview canvas."""

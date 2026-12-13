@@ -259,7 +259,11 @@ class TestPlatformFontFiles:
 class TestTryLoadFont:
     def test_pillow_loads_the_path_first(self, monkeypatch):
         sentinel = object()
-        monkeypatch.setattr(ImageFont, "truetype", lambda name, size: sentinel)
+        monkeypatch.setattr(
+            ImageFont,
+            "truetype",
+            lambda name, size, index=0: sentinel,
+        )
 
         assert TextOverlay._try_load_font("Arial", 20) is sentinel
 
@@ -268,7 +272,7 @@ class TestTryLoadFont:
         path.write_bytes(b"font data")
         sentinel = object()
 
-        def fake_truetype(font, size):
+        def fake_truetype(font, size, index=0):
             if isinstance(font, io.BytesIO):
                 return sentinel
             raise OSError("bad path")
@@ -279,7 +283,7 @@ class TestTryLoadFont:
 
     def test_missing_path_returns_none(self, monkeypatch):
         monkeypatch.setattr(
-            ImageFont, "truetype", lambda name, size: (_ for _ in ()).throw(OSError())
+            ImageFont, "truetype", lambda name, size, index=0: (_ for _ in ()).throw(OSError())
         )
 
         assert TextOverlay._try_load_font("missing.ttf", 20) is None
@@ -288,7 +292,7 @@ class TestTryLoadFont:
         path = tmp_path / "bad.ttf"
         path.write_bytes(b"not a font")
         monkeypatch.setattr(
-            ImageFont, "truetype", lambda name, size: (_ for _ in ()).throw(OSError())
+            ImageFont, "truetype", lambda name, size, index=0: (_ for _ in ()).throw(OSError())
         )
 
         assert TextOverlay._try_load_font(path, 20) is None
@@ -313,25 +317,33 @@ class TestSystemFontCache:
         class Font:
             path = "/real/font.ttf"
 
+        font = Font()
         monkeypatch.setattr(
-            TextOverlay, "_try_load_font", staticmethod(lambda name, size: Font())
+            TextOverlay,
+            "_try_load_font",
+            staticmethod(lambda name, size, index=0: font),
+        )
+        monkeypatch.setattr(
+            TextOverlay,
+            "_resolve_face_from_path",
+            staticmethod(lambda path, family, style, size: (font, 0, None)),
         )
         overlay = TextOverlay(font_family="Family", font_style="Normal")
 
-        assert isinstance(overlay._load_system_font(20), Font)
+        assert overlay._load_system_font(20) is font
         assert (
             text_overlay._FONT_PATH_CACHE[("Family", "Normal")]
-            == "/real/font.ttf"
+            == ("/real/font.ttf", 0, None)
         )
 
     def test_a_cached_path_is_reused(self, monkeypatch):
         sentinel = object()
-        text_overlay._FONT_PATH_CACHE[("Family", "Normal")] = "/cached.ttf"
+        text_overlay._FONT_PATH_CACHE[("Family", "Normal")] = ("/cached.ttf", 0, None)
         monkeypatch.setattr(
             TextOverlay,
             "_try_load_font",
             staticmethod(
-                lambda name, size: sentinel if name == "/cached.ttf" else None
+                lambda name, size, index=0: sentinel if name == "/cached.ttf" else None
             ),
         )
 
@@ -342,7 +354,9 @@ class TestSystemFontCache:
     def test_a_cached_failure_returns_none(self, monkeypatch):
         text_overlay._FONT_PATH_CACHE[("Family", "Normal")] = None
         monkeypatch.setattr(
-            TextOverlay, "_try_load_font", staticmethod(lambda name, size: None)
+            TextOverlay,
+            "_try_load_font",
+            staticmethod(lambda name, size, index=0: None),
         )
 
         overlay = TextOverlay(font_family="Family", font_style="Normal")
@@ -351,20 +365,28 @@ class TestSystemFontCache:
 
     def test_a_cached_path_is_dropped_when_it_stops_loading(self, monkeypatch):
         sentinel = object()
-        text_overlay._FONT_PATH_CACHE[("Family", "Normal")] = "/cached.ttf"
+        text_overlay._FONT_PATH_CACHE[("Font.ttf", "Normal")] = (
+            "/cached.ttf",
+            0,
+            None,
+        )
         calls = []
 
-        def fake_load(name, size):
+        def fake_load(name, size, index=0):
             calls.append(name)
             return None if name == "/cached.ttf" else sentinel
 
         monkeypatch.setattr(TextOverlay, "_try_load_font", staticmethod(fake_load))
 
-        overlay = TextOverlay(font_family="Family", font_style="Normal")
+        overlay = TextOverlay(font_family="Font.ttf", font_style="Normal")
 
         assert overlay._load_system_font(20) is sentinel
         assert calls[0] == "/cached.ttf"
-        assert text_overlay._FONT_PATH_CACHE[("Family", "Normal")] != "/cached.ttf"
+        assert text_overlay._FONT_PATH_CACHE[("Font.ttf", "Normal")] == (
+            "Font.ttf",
+            0,
+            None,
+        )
 
 
 class TestFontconfigCandidates:
@@ -393,3 +415,507 @@ class TestFontconfigCandidates:
 
         assert TextOverlay._fontconfig_candidates("Gone", "Bold") == []
         assert ("Gone", "Bold") in text_overlay._FONT_CANDIDATE_CACHE
+
+
+class _FakeFont:
+    def __init__(self, name, variations=(), fail_variation=False):
+        self._name = name
+        self._variations = list(variations)
+        self._fail_variation = fail_variation
+        self.variation = None
+
+    def getname(self):
+        return self._name
+
+    def get_variation_names(self):
+        return list(self._variations)
+
+    def set_variation_by_name(self, name):
+        if self._fail_variation:
+            raise OSError("no variation support")
+        self.variation = name
+
+
+def _fake_loader(faces):
+    """Return a _try_load_font replacement that yields ``faces`` by index."""
+
+    def load(name, size, index=0):
+        if index >= len(faces):
+            return None
+        return faces[index]
+
+    return staticmethod(load)
+
+
+class TestFamilyAliases:
+    @pytest.mark.parametrize(
+        ("family", "expected"),
+        [
+            ("@MS Gothic", "MS Gothic"),
+            ("Arial CE", "Arial"),
+            ("Times New Roman CYR", "Times New Roman"),
+            ("Courier New Greek", "Courier New"),
+            ("Arial TUR", "Arial"),
+            ("Arial Baltic", "Arial"),
+            ("Arial Black", "Arial Black"),
+            (" CE", "CE"),
+        ],
+    )
+    def test_strips_charset_and_vertical_prefixes(self, family, expected):
+        assert text_overlay._strip_family_alias(family) == expected
+
+    def test_family_tokens_split_camel_case_and_labels(self):
+        assert text_overlay._family_tokens("Segoe UI SemiBold (TrueType)") == [
+            "segoe",
+            "ui",
+            "semi",
+            "bold",
+        ]
+        assert text_overlay._family_tokens("Bahnschrift") == ["bahnschrift"]
+
+
+class TestTokenMatching:
+    def test_exact_tokens_score_one_each(self):
+        assert text_overlay._token_set_score(["display"], ["display"]) == 1.0
+
+    def test_truncated_token_matches_longer_prefix(self):
+        assert text_overlay._token_set_score(["semib"], ["semibold"]) == 0.8
+        assert text_overlay._token_set_score(["semibold"], ["semi"]) == 0.8
+
+    def test_short_tokens_do_not_prefix_match(self):
+        assert text_overlay._token_set_score(["ab"], ["abc"]) is None
+
+    def test_missing_token_returns_none(self):
+        assert text_overlay._token_set_score(["display"], ["light"]) is None
+
+    def test_neutral_and_noisy_extra_tokens(self):
+        assert text_overlay._token_set_score(
+            ["display"], ["regular", "display"]
+        ) == 1.0
+        assert text_overlay._token_set_score(["display"], ["display", "light"]) == 0.5
+
+    def test_tokens_are_matched_in_any_order(self):
+        assert text_overlay._token_set_score(
+            ["display", "semib"], ["semibold", "display"]
+        ) == 1.8
+
+
+class TestVariationHelpers:
+    def test_reads_byte_and_text_names(self):
+        font = _FakeFont(("Family", "Regular"), [b"Light", "Bold"])
+
+        assert text_overlay._variation_names(font) == ["Light", "Bold"]
+
+    def test_static_font_has_no_variations(self):
+        class Static:
+            def get_variation_names(self):
+                raise OSError("not variable")
+
+        assert text_overlay._variation_names(Static()) == []
+
+    def test_best_variation_prefers_the_closest_instance(self):
+        names = ["Light", "Light Condensed", "Regular Display", "Light Display"]
+
+        assert text_overlay._best_variation(["light"], names) == ("Light", 1.0)
+        assert text_overlay._best_variation(["display"], names) == (
+            "Regular Display",
+            1.0,
+        )
+
+    def test_no_variation_matches(self):
+        assert text_overlay._best_variation(["banner"], ["Light"]) == (None, None)
+
+
+class TestPlatformFaceCandidates:
+    def test_filters_by_the_first_token(self, tmp_path):
+        sitka = tmp_path / "Sitka.ttf"
+        bahnschrift = tmp_path / "bahnschrift.ttf"
+        arial = tmp_path / "arial.ttf"
+        files = [
+            ("Sitka Text (TrueType)", sitka),
+            ("Sitka Text Italic (TrueType)", sitka),
+            ("Bahnschrift (TrueType)", bahnschrift),
+            ("Arial (TrueType)", arial),
+            ("", tmp_path / "empty.ttf"),
+        ]
+
+        assert text_overlay._platform_face_candidates(files, "Sitka Banner") == [
+            str(sitka)
+        ]
+        assert text_overlay._platform_face_candidates(
+            files, "Bahnschrift Light"
+        ) == [str(bahnschrift)]
+        assert text_overlay._platform_face_candidates(files, "Times New Roman") == []
+        assert text_overlay._platform_face_candidates(files, "  ") == []
+
+    def test_combined_labels_are_split(self, tmp_path):
+        path = tmp_path / "msjh.ttc"
+
+        assert text_overlay._platform_face_candidates(
+            [("Microsoft JhengHei & Microsoft JhengHei UI (TrueType)", path)],
+            "Microsoft JhengHei UI",
+        ) == [str(path)]
+
+    def test_short_first_tokens_do_not_prefix_match(self, tmp_path):
+        path = tmp_path / "x.ttf"
+
+        assert text_overlay._platform_face_candidates(
+            [("AB Font (TrueType)", path)], "ABX Font"
+        ) == []
+
+
+class TestApplyVariation:
+    def test_no_variation_is_a_no_op(self):
+        font = _FakeFont(("Family", "Regular"))
+
+        TextOverlay._apply_variation(font, None)
+
+        assert font.variation is None
+
+    def test_applies_the_named_instance(self):
+        font = _FakeFont(("Family", "Regular"))
+
+        TextOverlay._apply_variation(font, "Light")
+
+        assert font.variation == "Light"
+
+    def test_ignores_fonts_without_variation_support(self):
+        font = _FakeFont(("Family", "Regular"), fail_variation=True)
+
+        TextOverlay._apply_variation(font, "Light")
+
+        assert font.variation is None
+
+
+class TestResolveFaceFromPath:
+    def test_exact_family_prefers_the_requested_style(self, monkeypatch):
+        regular = _FakeFont(("Arial", "Regular"))
+        bold = _FakeFont(("Arial", "Bold"))
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", _fake_loader([regular, bold])
+        )
+
+        resolved = TextOverlay._resolve_face_from_path("arial.ttf", "Arial", "Bold", 20)
+
+        assert resolved == (bold, 1, None)
+        assert (
+            TextOverlay._resolve_face_from_path("arial.ttf", "Arial", "Normal", 20)
+            == (regular, 0, None)
+        )
+
+    def test_variable_instance_is_selected(self, monkeypatch):
+        variable = _FakeFont(
+            ("Bahnschrift", "Regular"),
+            ["Light", "SemiLight", "Regular", "SemiBold"],
+        )
+        monkeypatch.setattr(TextOverlay, "_try_load_font", _fake_loader([variable]))
+
+        resolved = TextOverlay._resolve_face_from_path(
+            "bahnschrift.ttf", "Bahnschrift Light", "Normal", 20
+        )
+
+        assert resolved == (variable, 0, "Light")
+
+    def test_truncated_instance_name_matches(self, monkeypatch):
+        variable = _FakeFont(("Bahnschrift", "Regular"), ["SemiBold SemiCondensed"])
+        monkeypatch.setattr(TextOverlay, "_try_load_font", _fake_loader([variable]))
+
+        resolved = TextOverlay._resolve_face_from_path(
+            "bahnschrift.ttf", "Bahnschrift SemiBold SemiConden", "Normal", 20
+        )
+
+        assert resolved == (variable, 0, "SemiBold SemiCondensed")
+
+    def test_collection_face_is_selected_by_family(self, monkeypatch):
+        regular = _FakeFont(("Microsoft JhengHei", "Regular"))
+        ui = _FakeFont(("Microsoft JhengHei UI", "Regular"))
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", _fake_loader([regular, ui])
+        )
+
+        resolved = TextOverlay._resolve_face_from_path(
+            "msjh.ttc", "Microsoft JhengHei UI", "Normal", 20
+        )
+
+        assert resolved == (ui, 1, None)
+
+    def test_collection_face_is_selected_by_style(self, monkeypatch):
+        regular = _FakeFont(("Yu Gothic UI", "Regular"))
+        semibold = _FakeFont(("Yu Gothic UI", "Semibold"))
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", _fake_loader([regular, semibold])
+        )
+
+        resolved = TextOverlay._resolve_face_from_path(
+            "YuGothB.ttc", "Yu Gothic UI Semibold", "Normal", 20
+        )
+
+        assert resolved == (semibold, 1, None)
+
+    def test_equal_variation_and_style_prefers_the_variation(self, monkeypatch):
+        variable = _FakeFont(("Sitka", "Text"), ["Text", "Banner"])
+        monkeypatch.setattr(TextOverlay, "_try_load_font", _fake_loader([variable]))
+
+        resolved = TextOverlay._resolve_face_from_path(
+            "SitkaVF.ttf", "Sitka Text", "Normal", 20
+        )
+
+        assert resolved == (variable, 0, "Text")
+
+    def test_style_match_wins_when_there_is_no_variation(self, monkeypatch):
+        regular = _FakeFont(("Yu Gothic UI", "Regular"))
+        semibold = _FakeFont(("Yu Gothic UI", "Semibold"))
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", _fake_loader([regular, semibold])
+        )
+
+        resolved = TextOverlay._resolve_face_from_path(
+            "YuGothB.ttc", "Yu Gothic UI Semibold", "Normal", 20
+        )
+
+        assert resolved == (semibold, 1, None)
+
+    def test_unrelated_family_is_rejected(self, monkeypatch):
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", _fake_loader([_FakeFont(("Arial", "Regular"))])
+        )
+
+        assert (
+            TextOverlay._resolve_face_from_path(
+                "arial.ttf", "Times New Roman", "Normal", 20
+            )
+            is None
+        )
+
+    def test_empty_family_is_rejected(self, monkeypatch):
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", _fake_loader([_FakeFont(("Arial", "Regular"))])
+        )
+
+        assert TextOverlay._resolve_face_from_path("arial.ttf", "  ", "Normal", 20) is None
+
+    def test_empty_internal_family_is_skipped(self, monkeypatch):
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", _fake_loader([_FakeFont(("", ""))])
+        )
+
+        assert TextOverlay._resolve_face_from_path("x.ttf", "Arial", "Normal", 20) is None
+
+    def test_name_failure_after_the_first_face_keeps_the_best(self, monkeypatch):
+        good = _FakeFont(("Arial", "Regular"))
+
+        class Broken:
+            def getname(self):
+                raise OSError("bad face")
+
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", _fake_loader([good, Broken()])
+        )
+
+        assert TextOverlay._resolve_face_from_path(
+            "a.ttc", "Arial", "Normal", 20
+        ) == (good, 0, None)
+
+    def test_unloadable_file_returns_none(self, monkeypatch):
+        monkeypatch.setattr(TextOverlay, "_try_load_font", _fake_loader([]))
+
+        assert TextOverlay._resolve_face_from_path("a.ttf", "Arial", "Normal", 20) is None
+
+
+class TestMoreCoverage:
+    def test_multiple_prefix_matches_keep_the_first(self):
+        assert text_overlay._token_set_score(
+            ["semib"], ["semibold", "semiblack", "extra"]
+        ) == pytest.approx(-0.2)
+
+    def test_style_wins_over_a_worse_variation(self, monkeypatch):
+        variable = _FakeFont(("Sitka", "Text"), ["Text Italic"])
+        monkeypatch.setattr(TextOverlay, "_try_load_font", _fake_loader([variable]))
+
+        resolved = TextOverlay._resolve_face_from_path(
+            "SitkaVF.ttf", "Sitka Text", "Normal", 20
+        )
+
+        assert resolved == (variable, 0, None)
+
+    def test_italic_mismatch_does_not_add_points(self, monkeypatch):
+        regular = _FakeFont(("Arial", "Regular"))
+        italic = _FakeFont(("Arial", "Italic"))
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", _fake_loader([regular, italic])
+        )
+
+        resolved = TextOverlay._resolve_face_from_path(
+            "arial.ttf", "Arial", "Normal", 20
+        )
+
+        assert resolved == (regular, 0, None)
+
+    def test_eight_faces_exhaust_the_collection_search(self, monkeypatch):
+        faces = [_FakeFont(("Arial", "Regular")) for _ in range(8)]
+        monkeypatch.setattr(TextOverlay, "_try_load_font", _fake_loader(faces))
+
+        resolved = TextOverlay._resolve_face_from_path(
+            "a.ttc", "Arial", "Normal", 20
+        )
+
+        assert resolved == (faces[0], 0, None)
+
+    def test_load_system_font_caches_a_resolved_face(self, monkeypatch):
+        font = _FakeFont(("Family", "Regular"))
+        text_overlay._FONT_PATH_CACHE.clear()
+        overlay = TextOverlay(font_family="Family", font_style="Normal")
+
+        monkeypatch.setattr(
+            TextOverlay,
+            "_try_load_font",
+            staticmethod(lambda name, size, index=0: None),
+        )
+        monkeypatch.setattr(
+            TextOverlay,
+            "_fontconfig_candidates",
+            staticmethod(lambda family, style: ["/font.ttf"]),
+        )
+        monkeypatch.setattr(
+            TextOverlay,
+            "_resolve_face_from_path",
+            staticmethod(lambda path, family, style, size: (font, 2, "Light")),
+        )
+
+        assert overlay._load_system_font(20) is font
+        assert font.variation == "Light"
+        assert text_overlay._FONT_PATH_CACHE[("Family", "Normal")] == (
+            "/font.ttf",
+            2,
+            "Light",
+        )
+
+    def test_unresolved_candidate_path_is_rejected(self, monkeypatch):
+        overlay = TextOverlay(font_family="Family", font_style="Normal")
+
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", staticmethod(lambda name, size, index=0: None)
+        )
+        monkeypatch.setattr(
+            TextOverlay,
+            "_fontconfig_candidates",
+            staticmethod(lambda family, style: ["/font.ttf"]),
+        )
+        monkeypatch.setattr(
+            TextOverlay,
+            "_resolve_face_from_path",
+            staticmethod(lambda path, family, style, size: None),
+        )
+
+        assert overlay._load_system_font(20) is None
+        assert text_overlay._FONT_PATH_CACHE[("Family", "Normal")] is None
+
+    def test_fontconfig_opens_likely_files_for_instances(
+        self, monkeypatch, tmp_path
+    ):
+        path = tmp_path / "Sitka.ttf"
+        path.write_bytes(b"x")
+        monkeypatch.setattr(
+            text_overlay,
+            "_platform_font_files",
+            lambda: [("Sitka Text (TrueType)", path)],
+        )
+        monkeypatch.setattr(
+            text_overlay,
+            "_choose_platform_font",
+            lambda files, family, style: [],
+        )
+        monkeypatch.setattr(
+            subprocess,
+            "run",
+            lambda *a, **k: (_ for _ in ()).throw(AssertionError("fc-match runs")),
+        )
+
+        assert TextOverlay._fontconfig_candidates("Sitka Banner", "Regular") == [
+            str(path)
+        ]
+
+
+class TestVariationTieBreaking:
+    def test_exact_word_order_wins_a_tie(self):
+        names = ["Bold SemiCondensed", "SemiBold Condensed"]
+
+        assert text_overlay._best_variation(
+            ["semi", "bold", "condensed"], names
+        ) == ("SemiBold Condensed", 3.0)
+
+    def test_weak_optical_size_match_uses_the_default_instance(self, monkeypatch):
+        variable = _FakeFont(
+            ("Segoe UI Variable", "Regular"), ["Light Text", "Semibold Text"]
+        )
+        monkeypatch.setattr(TextOverlay, "_try_load_font", _fake_loader([variable]))
+
+        resolved = TextOverlay._resolve_face_from_path(
+            "SegUIVar.ttf", "Segoe UI Variable Text", "Normal", 20
+        )
+
+        assert resolved == (variable, 0, None)
+
+
+class TestCommonTokenCount:
+    def test_counts_equal_and_truncated_tokens(self):
+        assert text_overlay._common_token_count(
+            ["bahnschrift", "semi"], ["bahnschrift", "semibold"]
+        ) == 1.5
+        assert text_overlay._common_token_count(
+            ["segoe", "ui", "variable"], ["segoe", "ui", "variable", "display"]
+        ) == 3.0
+
+    def test_different_token_stops_the_count(self):
+        assert text_overlay._common_token_count(
+            ["segoe", "ui", "variable"], ["segoe", "fluent", "icons"]
+        ) == 1.0
+        assert text_overlay._common_token_count(["ab"], ["abc"]) == 0.0
+
+
+class TestPlatformFaceOrdering:
+    def test_regular_file_ranks_before_italic(self, tmp_path):
+        regular = tmp_path / "SitkaVF.ttf"
+        italic = tmp_path / "SitkaVF-Italic.ttf"
+        files = [
+            ("Sitka Text Italic (TrueType)", italic),
+            ("Sitka Text (TrueType)", regular),
+        ]
+
+        assert text_overlay._platform_face_candidates(
+            files, "Sitka Display Semibold"
+        ) == [str(regular), str(italic)]
+        assert text_overlay._platform_face_candidates(
+            files, "Sitka Display Italic"
+        ) == [str(italic), str(regular)]
+
+
+class TestResolveFontFile:
+    def test_custom_file_exists(self, tmp_path):
+        path = tmp_path / "custom.ttf"
+        path.write_bytes(b"x")
+
+        assert TextOverlay(font_path=str(path)).resolve_font_file(20) == str(path)
+
+    def test_custom_file_is_missing(self, tmp_path):
+        overlay = TextOverlay(font_path=str(tmp_path / "gone.ttf"))
+
+        assert overlay.resolve_font_file(20) is None
+
+    def test_system_family_reports_its_file(self, monkeypatch):
+        font = _FakeFont(("Arial", "Regular"))
+        font.path = "/arial.ttf"
+        monkeypatch.setattr(
+            TextOverlay,
+            "_load_system_font",
+            lambda self, size: font,
+        )
+
+        assert TextOverlay(font_family="Arial").resolve_font_file(20) == "/arial.ttf"
+
+    def test_unresolved_family_returns_none(self, monkeypatch):
+        monkeypatch.setattr(
+            TextOverlay, "_load_system_font", lambda self, size: None
+        )
+
+        assert TextOverlay(font_family="Missing").resolve_font_file(20) is None

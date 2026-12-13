@@ -66,6 +66,7 @@
   "status.ready": "Pronto",
   "status.checking_updates": "Controllo aggiornamenti…",
   "status.preview_failed": "Anteprima non riuscita: {error}",
+  "status.font_fallback": "Il carattere «{family}» non è disponibile; verrà usato un carattere di riserva.",
   "status.added": "Immagini aggiunte: {count}",
   "status.settings_reset": "Impostazioni ripristinate ai valori predefiniti",
   "status.processing": "Elaborazione…",

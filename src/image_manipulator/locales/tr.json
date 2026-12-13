@@ -66,6 +66,7 @@
   "status.ready": "Hazır",
   "status.checking_updates": "Güncelleştirmeler denetleniyor…",
   "status.preview_failed": "Önizleme başarısız: {error}",
+  "status.font_fallback": "“{family}” yazı tipi kullanılamıyor; yedek bir yazı tipi kullanılacak.",
   "status.added": "Eklenen resimler: {count}",
   "status.settings_reset": "Ayarlar varsayılanlara sıfırlandı",
   "status.processing": "İşleniyor…",

@@ -66,6 +66,7 @@
   "status.ready": "준비됨",
   "status.checking_updates": "업데이트 확인 중…",
   "status.preview_failed": "미리보기 실패: {error}",
+  "status.font_fallback": "글꼴 “{family}”을(를) 사용할 수 없어 대체 글꼴을 사용합니다.",
   "status.added": "추가된 이미지: {count}",
   "status.settings_reset": "설정이 기본값으로 초기화되었습니다",
   "status.processing": "처리 중…",

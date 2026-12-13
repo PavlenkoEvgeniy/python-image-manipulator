@@ -66,6 +66,7 @@
   "status.ready": "Bereit",
   "status.checking_updates": "Suche nach Updates…",
   "status.preview_failed": "Vorschau fehlgeschlagen: {error}",
+  "status.font_fallback": "Die Schriftart „{family}“ ist nicht verfügbar; es wird eine Ersatzschrift verwendet.",
   "status.added": "Bilder hinzugefügt: {count}",
   "status.settings_reset": "Einstellungen auf Standardwerte zurückgesetzt",
   "status.processing": "Verarbeitung…",

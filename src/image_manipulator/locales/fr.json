@@ -66,6 +66,7 @@
   "status.ready": "Prêt",
   "status.checking_updates": "Recherche de mises à jour…",
   "status.preview_failed": "Échec de l'aperçu : {error}",
+  "status.font_fallback": "La police « {family} » n’est pas disponible ; une police de secours sera utilisée.",
   "status.added": "Images ajoutées : {count}",
   "status.settings_reset": "Paramètres réinitialisés aux valeurs par défaut",
   "status.processing": "Traitement…",

@@ -66,6 +66,7 @@
   "status.ready": "就绪",
   "status.checking_updates": "正在检查更新…",
   "status.preview_failed": "预览失败：{error}",
+  "status.font_fallback": "字体“{family}”不可用，将使用备用字体。",
   "status.added": "已添加图片：{count}",
   "status.settings_reset": "设置已重置为默认值",
   "status.processing": "正在处理…",

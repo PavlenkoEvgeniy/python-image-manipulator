@@ -66,6 +66,7 @@
   "status.ready": "Pronto",
   "status.checking_updates": "Verificando atualizações…",
   "status.preview_failed": "Falha na pré-visualização: {error}",
+  "status.font_fallback": "A fonte “{family}” não está disponível; será usada uma fonte alternativa.",
   "status.added": "Imagens adicionadas: {count}",
   "status.settings_reset": "Configurações redefinidas para os padrões",
   "status.processing": "Processando…",

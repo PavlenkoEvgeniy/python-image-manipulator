@@ -66,6 +66,7 @@
   "status.ready": "Siap",
   "status.checking_updates": "Memeriksa pembaruan…",
   "status.preview_failed": "Pratinjau gagal: {error}",
+  "status.font_fallback": "Font “{family}” tidak tersedia; font cadangan akan digunakan.",
   "status.added": "Gambar ditambahkan: {count}",
   "status.settings_reset": "Pengaturan dikembalikan ke bawaan",
   "status.processing": "Memproses…",

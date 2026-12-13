@@ -26,6 +26,29 @@ from image_manipulator.text_overlay import TextOverlay
 
 
 class TestApp:
+    def test_default_log_file(self):
+        assert app_module.default_log_file().endswith("app.log")
+
+    def test_main_without_a_writable_log_dir(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(app_module, "default_log_file", lambda: "/missing/app.log")
+        monkeypatch.setattr(
+            app_module.os,
+            "makedirs",
+            lambda *a, **k: (_ for _ in ()).throw(OSError("denied")),
+        )
+        monkeypatch.setattr(
+            app_module, "setup_logging", lambda *a, **k: calls.append(a)
+        )
+        monkeypatch.setattr(
+            app_module, "create_root", lambda: SimpleNamespace(mainloop=lambda: None)
+        )
+        monkeypatch.setattr("image_manipulator.ui.ManipulatorApp", lambda root: None)
+
+        app_module.main()
+
+        assert calls[0][1] is None
+
     def test_create_root_fallback(self, monkeypatch):
         class BrokenTk:
             def __init__(self, *a, **k):
@@ -90,6 +113,17 @@ class TestLogging:
         assert len(captured["handlers"]) == 2
         logging_config.setup_logging()
         assert len(captured["handlers"]) == 1
+
+    def test_without_stdout_uses_the_file_or_null_handler(self, monkeypatch, tmp_path):
+        captured = {}
+        monkeypatch.setattr(logging, "basicConfig", lambda **kwargs: captured.update(kwargs))
+        monkeypatch.setattr(logging_config.sys, "stdout", None)
+
+        logging_config.setup_logging(logging.INFO, str(tmp_path / "app.log"))
+        assert len(captured["handlers"]) == 1
+
+        logging_config.setup_logging(logging.INFO)
+        assert isinstance(captured["handlers"][0], logging.NullHandler)
 
 
 class TestI18n:
@@ -245,38 +279,72 @@ class TestSettingsStore:
 
 
 class TestTextOverlay:
-    def test_load_system_font_paths(self, monkeypatch):
+    def test_load_system_font_paths(self, monkeypatch, tmp_path):
         sentinel = object()
-        o = TextOverlay(font_family="Family", font_style="Bold", font_size=20)
-        monkeypatch.setattr(
-            TextOverlay, "_try_load_font", staticmethod(lambda name, size: sentinel)
-        )
-        assert o._load_system_font(20) is sentinel
 
-        o2 = TextOverlay(font_family="Other Family", font_style="Bold", font_size=20)
+        class Loaded:
+            path = str(tmp_path / "loaded.ttf")
+
+        loaded = Loaded()
+
+        # A bare family name is verified through the loaded file's face.
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", staticmethod(lambda name, size, index=0: loaded)
+        )
+        monkeypatch.setattr(
+            TextOverlay,
+            "_resolve_face_from_path",
+            staticmethod(lambda path, family, style, size: (sentinel, 1, "Light")),
+        )
+        o = TextOverlay(font_family="Family", font_style="Normal", font_size=20)
+        assert o._load_system_font(20) is sentinel
+        assert text_overlay._FONT_PATH_CACHE[("Family", "Normal")] == (
+            Loaded.path,
+            1,
+            "Light",
+        )
+
+        # An existing path and a font-file name are trusted without a lookup.
+        local = tmp_path / "LocalFont.ttf"
+        local.write_bytes(b"x")
+        for family in (str(local), "LocalFont.ttf"):
+            overlay = TextOverlay(font_family=family, font_size=20)
+            assert overlay._load_system_font(20) is loaded
+
+        # Candidate paths are resolved face by face.
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", staticmethod(lambda name, size, index=0: None)
+        )
         monkeypatch.setattr(
             TextOverlay,
             "_fontconfig_candidates",
-            staticmethod(lambda family, style: ["/tmp/font.ttf"]),
+            staticmethod(lambda family, style: ["/font.ttf"]),
         )
         monkeypatch.setattr(
             TextOverlay,
-            "_try_load_font",
-            staticmethod(
-                lambda name, size: sentinel if name == "/tmp/font.ttf" else None
-            ),
+            "_resolve_face_from_path",
+            staticmethod(lambda path, family, style, size: (sentinel, 2, None)),
         )
+        o2 = TextOverlay(font_family="Other Family", font_style="Bold", font_size=20)
         assert o2._load_system_font(20) is sentinel
+        assert text_overlay._FONT_PATH_CACHE[("Other Family", "Bold")] == (
+            "/font.ttf",
+            2,
+            None,
+        )
 
-        o3 = TextOverlay(font_family="Missing Family", font_style="Bold", font_size=20)
+        # No candidate resolves -> None, and the second lookup is quiet.
+        monkeypatch.setattr(
+            TextOverlay, "_try_load_font", staticmethod(lambda name, size, index=0: object())
+        )
         monkeypatch.setattr(
             TextOverlay, "_fontconfig_candidates", staticmethod(lambda family, style: [])
         )
         monkeypatch.setattr(
-            TextOverlay, "_try_load_font", staticmethod(lambda name, size: None)
+            TextOverlay, "_resolve_face_from_path", staticmethod(lambda *a: None)
         )
+        o3 = TextOverlay(font_family="Missing Family", font_style="Bold", font_size=20)
         assert o3._load_system_font(20) is None
-        # The unresolved family is remembered, so a second lookup is quiet.
         text_overlay._FONT_PATH_CACHE.clear()
         assert o3._load_system_font(20) is None
 
@@ -284,14 +352,21 @@ class TestTextOverlay:
         sentinel = object()
         o = TextOverlay(font_family="Family", font_size=20)
         monkeypatch.setattr(
-            TextOverlay,
-            "_try_load_font",
-            staticmethod(lambda name, size: sentinel if name == "good" else None),
+            TextOverlay, "_try_load_font", staticmethod(lambda name, size, index=0: None)
         )
         monkeypatch.setattr(
             TextOverlay,
             "_fontconfig_candidates",
             staticmethod(lambda family, style: ["bad", "good"]),
+        )
+        monkeypatch.setattr(
+            TextOverlay,
+            "_resolve_face_from_path",
+            staticmethod(
+                lambda path, family, style, size: (sentinel, 0, None)
+                if path == "good"
+                else None
+            ),
         )
         assert o._load_system_font(20) is sentinel
 

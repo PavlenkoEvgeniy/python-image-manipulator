@@ -66,6 +66,7 @@
   "status.ready": "Готово",
   "status.checking_updates": "Проверка обновлений…",
   "status.preview_failed": "Ошибка предпросмотра: {error}",
+  "status.font_fallback": "Шрифт «{family}» недоступен; используется резервный шрифт.",
   "status.added": "Добавлено изображений: {count}",
   "status.settings_reset": "Настройки сброшены к значениям по умолчанию",
   "status.processing": "Обработка…",

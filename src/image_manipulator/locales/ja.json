@@ -66,6 +66,7 @@
   "status.ready": "準備完了",
   "status.checking_updates": "アップデートを確認中…",
   "status.preview_failed": "プレビューに失敗しました: {error}",
+  "status.font_fallback": "フォント「{family}」は利用できないため、代替フォントを使用します。",
   "status.added": "画像を追加しました: {count}",
   "status.settings_reset": "設定を既定値にリセットしました",
   "status.processing": "処理中…",

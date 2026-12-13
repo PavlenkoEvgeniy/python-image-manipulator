@@ -60,6 +60,15 @@ drawn. Date and time can be inserted into the text with `${...}` placeholders:
 `${DD/MM/YYYY HH:II}` adds the current time. Supported tokens are `YYYY`,
 `YY`, `MM` (month), `DD`, `HH` (24-hour), `II` (minutes) and `SS`.
 
+**Fonts:** system fonts are matched by family and style, including Windows
+variable-font instances (“Segoe UI Variable Text”, “Bahnschrift Light”) and
+font-collection faces (“Microsoft JhengHei UI”, “Cambria Math”). If a selected
+family cannot be resolved, the status bar says so and uses a fallback font;
+details are written to `app.log` in the settings folder
+(`~/.config/image-manipulator/` on Linux,
+`%APPDATA%\image-manipulator\` on Windows,
+`~/Library/Application Support/image-manipulator/` on macOS).
+
 **Overwriting:** with “Overwrite original files” enabled, the result replaces
 the original file and keeps its original format. Otherwise, results are written
 to the output folder in the selected format.
@@ -229,7 +238,7 @@ default while the remaining settings load as-is.
 
 ## ℹ️ About
 
-- **Version:** 1.9.0
+- **Version:** 1.9.1
 - **License:** MIT
 - **Author:** Pavlenko Evgeniy
 - **Email:** [pavlenkoevgeniy85@gmail.com](mailto:pavlenkoevgeniy85@gmail.com)

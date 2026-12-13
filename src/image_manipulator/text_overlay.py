@@ -50,6 +50,12 @@ _FONT_CANDIDATE_CACHE = {}
 _FONT_PATH_CACHE = {}
 _WARNED_UNRESOLVED_FAMILIES = set()
 
+# Tk lists legacy charset variants as separate families ("Arial CE") and the
+# vertical-writing faces with a leading "@". Both map to the normal family.
+_CHARSET_ALIASES = (" ce", " cyr", " greek", " tur", " baltic")
+_NEUTRAL_STYLE_TOKENS = {"regular", "normal", "roman", "book", "upright"}
+_MAX_COLLECTION_FACES = 8
+
 # Date/time placeholders inside the text, e.g. ${DD/MM/YYYY} or
 # ${DD/MM/YYYY HH:II}. II is used for minutes so it does not clash with the
 # MM month token.
@@ -254,6 +260,169 @@ def _default_font(size: int) -> FontType:
         return ImageFont.load_default()
 
 
+def _strip_family_alias(family: str) -> str:
+    """Remove Tk's legacy charset suffixes and the vertical-text "@" prefix."""
+    cleaned = family.strip()
+    if cleaned.startswith("@"):
+        cleaned = cleaned[1:].strip()
+    lowered = cleaned.lower()
+    for suffix in _CHARSET_ALIASES:
+        if lowered.endswith(suffix):
+            return cleaned[: -len(suffix)].strip()
+    return cleaned
+
+
+def _family_tokens(name: str) -> list:
+    """Split a family or style name into lowercase words.
+
+    CamelCase is split too, so "SemiBold" and "Semi Bold" produce the same
+    tokens; that is what lets a truncated Tk family name match a longer
+    variation name from the font file.
+    """
+    text = re.sub(r"\((?:TrueType|OpenType|All Res)\)", " ", str(name), flags=re.I)
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
+    return [token.lower() for token in re.findall(r"[A-Za-z0-9]+", text)]
+
+
+def _token_set_score(requested: list, candidate: list):
+    """Match every requested token to a distinct candidate token.
+
+    A token may match a longer prefix ("Semib" -> "Semibold") because Tk
+    truncates family names at 32 characters. Unmatched candidate tokens
+    reduce the score, except neutral style words such as "Regular".
+
+    Returns the score, or None when a requested token cannot be matched.
+    """
+    remaining = list(candidate)
+    score = 0.0
+    for token in requested:
+        match_index = None
+        match_score = 0.0
+        for index, other in enumerate(remaining):
+            if token == other:
+                match_index, match_score = index, 1.0
+                break
+            if (
+                len(token) >= 3
+                and len(other) >= 3
+                and (other.startswith(token) or token.startswith(other))
+            ):
+                if match_index is None:
+                    match_index, match_score = index, 0.8
+        if match_index is None:
+            return None
+        score += match_score
+        remaining.pop(match_index)
+    for other in remaining:
+        if other not in _NEUTRAL_STYLE_TOKENS:
+            score -= 0.5
+    return score
+
+
+def _variation_names(font) -> list:
+    """Named variable-font instances, or an empty list for static fonts."""
+    try:
+        names = font.get_variation_names()
+    except Exception:
+        return []
+    return [
+        name.decode("utf-8", "replace") if isinstance(name, bytes) else str(name)
+        for name in names
+    ]
+
+
+def _best_variation(requested: list, names: list):
+    """Pick the named instance that best matches the requested tokens.
+
+    Ties go to the instance whose tokens have the same order as the request,
+    so "SemiBold Condensed" wins over "Bold SemiCondensed".
+    """
+    best_name = None
+    best_score = None
+    best_key = None
+    requested_key = "".join(requested)
+    for name in names:
+        tokens = _family_tokens(name)
+        score = _token_set_score(requested, tokens)
+        if score is None:
+            continue
+        exact = 0.1 if "".join(tokens) == requested_key else 0.0
+        key = (-(score + exact), name)
+        if best_key is None or key < best_key:
+            best_key = key
+            best_name, best_score = name, score
+    return best_name, best_score
+
+
+def _common_token_count(requested: list, candidate: list) -> float:
+    """How many leading tokens two family names share.
+
+    A truncated final token counts as half a match, so a family from Tk
+    ("Bahnschrift SemiBold SemiConden") still ranks above an unrelated one.
+    """
+    count = 0.0
+    for want, got in zip(requested, candidate):
+        if want == got:
+            count += 1.0
+            continue
+        if (
+            len(want) >= 3
+            and len(got) >= 3
+            and (want.startswith(got) or got.startswith(want))
+        ):
+            count += 0.5
+        break
+    return count
+
+
+def _platform_face_candidates(files, family: str) -> list:
+    """Paths worth opening for a family, best match first.
+
+    Pre-filtering keeps the fallback fast: opening every installed font on
+    Windows costs seconds, while a first-token match leaves a handful. The
+    list is ranked by shared family tokens so the likely file is tried first.
+    """
+    requested = _family_tokens(_strip_family_alias(family))
+    if not requested:
+        return []
+    first = requested[0]
+    requested_italic = any(
+        token in ("italic", "oblique") for token in requested
+    )
+    ranked = {}
+    for label, path in files:
+        for part in str(label).split("&"):
+            part_tokens = _family_tokens(part)
+            if not part_tokens:
+                continue
+            other = part_tokens[0]
+            if not (
+                other == first
+                or (
+                    len(first) >= 3
+                    and len(other) >= 3
+                    and (other.startswith(first) or first.startswith(other))
+                )
+            ):
+                continue
+            common = _common_token_count(requested, part_tokens)
+            _bold, italic, _condensed = _font_style_flags(part)
+            italic_penalty = 1 if italic and not requested_italic else 0
+            rank = (
+                -common,
+                italic_penalty,
+                abs(len(part_tokens) - len(requested)),
+                len(part_tokens),
+            )
+            key = str(path)
+            if key not in ranked or rank < ranked[key]:
+                ranked[key] = rank
+            break
+    return [
+        path for path, _rank in sorted(ranked.items(), key=lambda item: item[1])
+    ]
+
+
 class FontStyle(Enum):
     """Font style enumeration."""
 
@@ -333,7 +502,7 @@ class TextOverlay:
     # --- Font resolution ---
 
     @staticmethod
-    def _try_load_font(name, size: int) -> Optional[FontType]:
+    def _try_load_font(name, size: int, index: int = 0) -> Optional[FontType]:
         """Load a font file, returning None when it cannot be opened.
 
         A second attempt passes the file contents as a stream: FreeType's own
@@ -341,7 +510,7 @@ class TextOverlay:
         load the same bytes from memory.
         """
         try:
-            return ImageFont.truetype(name, size)
+            return ImageFont.truetype(name, size, index=index)
         except Exception:
             pass
 
@@ -350,9 +519,95 @@ class TextOverlay:
             return None
         try:
             with open(path, "rb") as handle:
-                return ImageFont.truetype(io.BytesIO(handle.read()), size)
+                return ImageFont.truetype(
+                    io.BytesIO(handle.read()), size, index=index
+                )
         except Exception:
             return None
+
+    @staticmethod
+    def _apply_variation(font: FontType, variation: Optional[str]) -> None:
+        """Select a named instance of a variable font, ignoring failures."""
+        if not variation:
+            return
+        try:
+            font.set_variation_by_name(variation)
+        except Exception as e:
+            logger.debug(f"Could not apply font variation {variation!r}: {e}")
+
+    @staticmethod
+    def _resolve_face_from_path(path, family: str, style: str, size: int):
+        """Load the face in ``path`` that matches a Tk family name.
+
+        Tk exposes collection faces ("Microsoft JhengHei UI") and named
+        instances of variable fonts ("Bahnschrift Light", "Sitka Banner") as
+        separate families, while Pillow sees one file. This walks the
+        collection and the variation names to find the selected face.
+
+        Returns:
+            (font, index, variation) or None.
+        """
+        requested = _family_tokens(_strip_family_alias(family))
+        if not requested:
+            return None
+        wanted_bold, wanted_italic, _ = _font_style_flags(style)
+
+        best = None
+        best_key = None
+        for index in range(_MAX_COLLECTION_FACES):
+            font = TextOverlay._try_load_font(path, size, index=index)
+            if font is None:
+                break
+            try:
+                family_name, style_name = font.getname()
+            except Exception:
+                break
+
+            face = _family_tokens(family_name)
+            variation = None
+            if face == requested:
+                score = 100.0
+            elif face and requested[: len(face)] == face:
+                remainder = requested[len(face):]
+                variation, variation_score = _best_variation(
+                    remainder, _variation_names(font)
+                )
+                style_score = _token_set_score(
+                    remainder, _family_tokens(style_name)
+                )
+                if variation_score is None and style_score is None:
+                    continue
+                if (
+                    variation_score is not None
+                    and variation_score >= 1.0
+                    and (style_score is None or variation_score >= style_score)
+                ):
+                    score = 60.0 + 10.0 * variation_score
+                elif style_score is not None and (
+                    variation_score is None or style_score > variation_score
+                ):
+                    variation = None
+                    score = 60.0 + 10.0 * style_score
+                else:
+                    # A weak variation match only shares the optical size
+                    # ("Text" vs "Light Text"); the default instance is the
+                    # regular weight and is the better choice.
+                    variation = None
+                    score = 60.0
+            else:
+                continue
+
+            face_bold, face_italic, _ = _font_style_flags(style_name)
+            if face_bold == wanted_bold:
+                score += 2.0
+            if face_italic == wanted_italic:
+                score += 2.0
+
+            key = (-score, index)
+            if best_key is None or key < best_key:
+                best_key = key
+                best = (font, index, variation)
+        return best
 
     def _load_system_font(self, size: int) -> Optional[FontType]:
         """Load a system font by family name, trying the styled variant first."""
@@ -365,27 +620,59 @@ class TextOverlay:
         cache_key = (family, style)
 
         if cache_key in _FONT_PATH_CACHE:
-            cached_path = _FONT_PATH_CACHE[cache_key]
-            if cached_path is None:
+            cached = _FONT_PATH_CACHE[cache_key]
+            if cached is None:
                 return None
-            font = self._try_load_font(cached_path, size)
+            cached_path, cached_index, cached_variation = cached
+            font = self._try_load_font(cached_path, size, index=cached_index)
             if font is not None:
+                self._apply_variation(font, cached_variation)
                 return font
             _FONT_PATH_CACHE.pop(cache_key, None)
 
+        logger.info("Resolving font family %r (style %r)", family, style)
+
         for name in ([family + suffix] if suffix else []) + [family]:
             font = self._try_load_font(name, size)
-            if font is not None:
-                logger.debug(f"Loaded system font: {name}")
-                _FONT_PATH_CACHE[cache_key] = getattr(font, "path", None) or name
+            if font is None:
+                continue
+            # Pillow's own directory search can return an unrelated font for
+            # a family name, so a bare name is verified against the loaded
+            # face. A real file name or path is trusted as is.
+            if os.path.isfile(os.fspath(name)) or str(name).lower().endswith(
+                tuple(_FONT_EXTENSIONS)
+            ):
+                logger.info(f"Loaded system font: {name}")
+                path = getattr(font, "path", None) or name
+                _FONT_PATH_CACHE[cache_key] = (path, 0, None)
+                return font
+            path = getattr(font, "path", None)
+            resolved = (
+                self._resolve_face_from_path(path, family, style, size)
+                if path
+                else None
+            )
+            if resolved is not None:
+                font, index, variation = resolved
+                self._apply_variation(font, variation)
+                logger.info(
+                    f"Loaded system font: {name} (face {index}, "
+                    f"variation {variation!r})"
+                )
+                _FONT_PATH_CACHE[cache_key] = (str(path), index, variation)
                 return font
 
         fc_style = self.FC_STYLE_NAMES.get(style, "Regular")
         for path in self._fontconfig_candidates(family, fc_style):
-            font = self._try_load_font(path, size)
-            if font is not None:
-                logger.debug(f"Loaded system font: {path}")
-                _FONT_PATH_CACHE[cache_key] = str(path)
+            resolved = self._resolve_face_from_path(path, family, style, size)
+            if resolved is not None:
+                font, index, variation = resolved
+                self._apply_variation(font, variation)
+                logger.info(
+                    f"Loaded system font: {path} (face {index}, "
+                    f"variation {variation!r})"
+                )
+                _FONT_PATH_CACHE[cache_key] = (str(path), index, variation)
                 return font
 
         _FONT_PATH_CACHE[cache_key] = None
@@ -407,11 +694,25 @@ class TextOverlay:
         if cached is not None:
             return list(cached)
 
-        platform_matches = _choose_platform_font(
-            _platform_font_files(), family, fc_style
-        )
-        if platform_matches:
-            candidates = [str(path) for path in platform_matches]
+        platform_files = _platform_font_files()
+        candidates = []
+        seen = set()
+
+        def add(path):
+            """Append a candidate path once, preserving the priority order."""
+            key = str(path)
+            if key not in seen:
+                seen.add(key)
+                candidates.append(key)
+
+        for path in _choose_platform_font(platform_files, family, fc_style):
+            add(path)
+        if platform_files:
+            # Label matching misses variable-font instances ("Sitka Banner")
+            # and legacy charset aliases; open the likely files as well.
+            for path in _platform_face_candidates(platform_files, family):
+                add(path)
+        if candidates:
             _FONT_CANDIDATE_CACHE[cache_key] = candidates
             return list(candidates)
 
@@ -501,6 +802,20 @@ class TextOverlay:
         for font in self._font_candidates(size):
             return font
         return _default_font(size)
+
+    def resolve_font_file(self, size: int) -> Optional[str]:
+        """Return the file that renders this overlay, or None.
+
+        The UI uses this to warn when the selected family falls back to
+        another font. A custom font file is reported only when it exists.
+        """
+        if self.font_path:
+            path = os.path.expanduser(self.font_path)
+            return path if os.path.exists(path) else None
+        font = self._load_system_font(size)
+        if font is None:
+            return None
+        return getattr(font, "path", None)
 
     def get_font_for_text(self, size: int, text: str) -> FontType:
         """Get a font that actually renders visible glyphs for the text.

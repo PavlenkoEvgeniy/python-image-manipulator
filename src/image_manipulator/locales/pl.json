@@ -66,6 +66,7 @@
   "status.ready": "Gotowe",
   "status.checking_updates": "Sprawdzanie aktualizacji…",
   "status.preview_failed": "Podgląd nie powiódł się: {error}",
+  "status.font_fallback": "Czcionka „{family}” jest niedostępna; zostanie użyta czcionka zapasowa.",
   "status.added": "Dodano obrazów: {count}",
   "status.settings_reset": "Przywrócono ustawienia domyślne",
   "status.processing": "Przetwarzanie…",

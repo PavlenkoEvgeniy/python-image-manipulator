@@ -66,6 +66,7 @@
   "status.ready": "Handa",
   "status.checking_updates": "Sinusuri ang mga update…",
   "status.preview_failed": "Nabigo ang preview: {error}",
+  "status.font_fallback": "Hindi available ang font na “{family}”; gagamit ng fallback font.",
   "status.added": "Mga idinagdag na larawan: {count}",
   "status.settings_reset": "Na-reset ang mga setting sa default",
   "status.processing": "Pinoproseso…",

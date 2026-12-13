@@ -53,9 +53,10 @@ deliberately independent of Tkinter:
 - `resize.py` — aspect-ratio-aware dimension calculation and Lanczos resampling.
 - `text_overlay.py` — font fallback chain (custom file → system family → fallback
   fonts → PIL default), family-to-file resolution through fontconfig and the
-  Windows/macOS font directories, glyph-coverage probe so a font without the needed
-  glyphs is skipped, synthesized Bold (stroke) and Italic (shear), `${...}` date/time
-  placeholder expansion, and text placement.
+  Windows/macOS font directories (including `.ttc` collection faces and variable-font
+  instances), glyph-coverage probe so a font without the needed glyphs is skipped,
+  synthesized Bold (stroke) and Italic (shear), `${...}` date/time placeholder
+  expansion, and text placement.
 - `pipeline.py` — the single source of truth for processing order:
   normalize color mode → optional portrait rotation → resize → text → save.
   `load_image()` bakes EXIF orientation into pixels and normalizes palette/CMYK/16-bit
@@ -106,6 +107,10 @@ deliberately independent of Tkinter:
 - **Date/time placeholders are expanded in the processing core**, not in the UI:
   `TextOverlay.apply_text()` expands `${...}` tokens so batch output uses the moment
   each image is processed.
+- **A family that cannot be resolved is never silent.** The UI shows
+  `status.font_fallback` in the status bar, and `_load_system_font()` writes the
+  family, chosen file, collection index and variation to the log. The log file is
+  `app.log` in the settings folder (rotated at 1 MB).
 - **The default output folder is `processed_images` on the Desktop** (`~/Desktop`
   or `%USERPROFILE%\Desktop`), falling back to the home directory when no Desktop
   folder exists. Never default to the directory of an installed binary: `/usr/bin`

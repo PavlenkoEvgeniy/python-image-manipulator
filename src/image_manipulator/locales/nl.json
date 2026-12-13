@@ -66,6 +66,7 @@
   "status.ready": "Gereed",
   "status.checking_updates": "Controleren op updates…",
   "status.preview_failed": "Voorbeeld mislukt: {error}",
+  "status.font_fallback": "Lettertype ‘{family}’ is niet beschikbaar; er wordt een reservelettertype gebruikt.",
   "status.added": "Toegevoegde afbeeldingen: {count}",
   "status.settings_reset": "Instellingen hersteld naar de standaardwaarden",
   "status.processing": "Verwerken…",

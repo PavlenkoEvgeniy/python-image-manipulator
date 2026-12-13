@@ -121,7 +121,11 @@ class TestWindowAndHandlers:
         application._refresh_preview()
         assert "bad" in application.status_var.get()
 
-        application._build_manipulator = lambda: SimpleNamespace(render=lambda img: img.copy())
+        application._build_manipulator = lambda: SimpleNamespace(
+            render=lambda img: img.copy(),
+            text_overlay=None,
+            has_text=lambda: False,
+        )
         application._refresh_preview()
         assert application.preview_canvas.image is not None
 
@@ -444,3 +448,79 @@ class TestProcessingAndUpdates:
         )
         ui.ManipulatorApp._on_close(app)
         assert destroyed == [True]
+
+
+class TestFontFallbackWarning:
+    def test_message_branches(self, app):
+        application, _ = app
+
+        assert (
+            application._font_fallback_message(
+                SimpleNamespace(text_overlay=None, has_text=lambda: True)
+            )
+            is None
+        )
+
+        overlay = SimpleNamespace(
+            font_path=None,
+            font_family="Missing",
+            font_size=20,
+            resolve_font_file=lambda size: None,
+        )
+        assert (
+            application._font_fallback_message(
+                SimpleNamespace(text_overlay=overlay, has_text=lambda: False)
+            )
+            is None
+        )
+
+        overlay.font_path = "/custom.ttf"
+        assert (
+            application._font_fallback_message(
+                SimpleNamespace(text_overlay=overlay, has_text=lambda: True)
+            )
+            is None
+        )
+
+        overlay.font_path = None
+        overlay.font_family = ""
+        assert (
+            application._font_fallback_message(
+                SimpleNamespace(text_overlay=overlay, has_text=lambda: True)
+            )
+            is None
+        )
+
+        overlay.font_family = "Arial"
+        overlay.resolve_font_file = lambda size: "/arial.ttf"
+        assert (
+            application._font_fallback_message(
+                SimpleNamespace(text_overlay=overlay, has_text=lambda: True)
+            )
+            is None
+        )
+
+        overlay.resolve_font_file = lambda size: None
+        message = application._font_fallback_message(
+            SimpleNamespace(text_overlay=overlay, has_text=lambda: True)
+        )
+        assert "Arial" in message
+
+    def test_preview_reports_the_fallback(self, app):
+        application, _ = app
+        overlay = SimpleNamespace(
+            font_path=None,
+            font_family="Missing",
+            font_size=20,
+            resolve_font_file=lambda size: None,
+        )
+        application.original_image = Image.new("RGB", (40, 30))
+        application._build_manipulator = lambda: SimpleNamespace(
+            render=lambda img: img.copy(),
+            text_overlay=overlay,
+            has_text=lambda: True,
+        )
+
+        application._refresh_preview()
+
+        assert "Missing" in application.status_var.get()
