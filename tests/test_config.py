@@ -31,6 +31,10 @@ class TestDefaults:
     def test_portrait_rotation_is_off_by_default(self):
         assert config.default_rotate_portrait_to_landscape is False
 
+    def test_resize_is_on_and_size_limit_is_off_by_default(self):
+        assert config.default_resize_enabled is True
+        assert config.default_limit_file_size is False
+
     def test_config_is_an_appconfig(self):
         assert isinstance(AppConfig(), AppConfig)
 

@@ -45,6 +45,7 @@ def default_settings() -> dict:
     return {
         "language": config.default_language,
         "check_updates": config.default_check_updates,
+        "resize_enabled": config.default_resize_enabled,
         "width": config.default_width,
         "height": config.default_height,
         "maintain_aspect": config.default_maintain_aspect_ratio,
@@ -52,6 +53,7 @@ def default_settings() -> dict:
         "rotate_portrait": config.default_rotate_portrait_to_landscape,
         "output_format": config.default_output_format,
         "jpeg_quality": config.default_jpeg_quality,
+        "limit_file_size": config.default_limit_file_size,
         "text_enabled": config.default_text_enabled,
         "text": config.default_text,
         "color": config.default_color,
@@ -99,6 +101,9 @@ def validate_settings(raw: dict) -> dict:
     settings: dict[str, Any] = {}
 
     # Resize settings
+    settings["resize_enabled"] = _bool(
+        raw, "resize_enabled", config.default_resize_enabled
+    )
     settings["width"] = _clamped_int(
         raw, "width", config.default_width, config.min_dimension, config.max_dimension
     )
@@ -127,6 +132,9 @@ def validate_settings(raw: dict) -> dict:
         config.default_jpeg_quality,
         config.min_jpeg_quality,
         config.max_jpeg_quality,
+    )
+    settings["limit_file_size"] = _bool(
+        raw, "limit_file_size", config.default_limit_file_size
     )
 
     # Text styling

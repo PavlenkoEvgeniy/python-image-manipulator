@@ -1,5 +1,6 @@
 """Processing pipeline: load → resize → text overlay → save."""
 
+import io
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -103,6 +104,25 @@ def _prepare_for_save(image: Image.Image, pil_format: str) -> Image.Image:
     return image
 
 
+def _save_options(
+    pil_format: str,
+    jpeg_quality: int,
+    icc_profile: Optional[bytes],
+) -> dict:
+    """Format-aware Pillow save options shared by saving and size fitting."""
+    kwargs = {}
+    if pil_format == "JPEG":
+        kwargs["quality"] = jpeg_quality
+        kwargs["optimize"] = True
+    elif pil_format == "PNG":
+        kwargs["optimize"] = True
+    elif pil_format == "WEBP":
+        kwargs["quality"] = jpeg_quality
+    if icc_profile and pil_format in _ICC_FORMATS:
+        kwargs["icc_profile"] = icc_profile
+    return kwargs
+
+
 def save_image(
     image: Image.Image,
     path,
@@ -120,21 +140,92 @@ def save_image(
         icc_profile: ICC profile carried over from the original, if any.
     """
     prepared = _prepare_for_save(image, pil_format)
-
-    kwargs = {}
-    if pil_format == "JPEG":
-        kwargs["quality"] = jpeg_quality
-        kwargs["optimize"] = True
-    elif pil_format == "PNG":
-        kwargs["optimize"] = True
-    elif pil_format == "WEBP":
-        kwargs["quality"] = jpeg_quality
-    if icc_profile and pil_format in _ICC_FORMATS:
-        kwargs["icc_profile"] = icc_profile
+    kwargs = _save_options(pil_format, jpeg_quality, icc_profile)
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     prepared.save(path, format=pil_format, **kwargs)
+
+
+def _encode_image(
+    image: Image.Image,
+    pil_format: str,
+    jpeg_quality: int = 95,
+    icc_profile: Optional[bytes] = None,
+) -> bytes:
+    """Encode an image in memory using the same options as save_image()."""
+    prepared = _prepare_for_save(image, pil_format)
+    kwargs = _save_options(pil_format, jpeg_quality, icc_profile)
+    buffer = io.BytesIO()
+    prepared.save(buffer, format=pil_format, **kwargs)
+    return buffer.getvalue()
+
+
+def _encode_within_limit(
+    image: Image.Image,
+    pil_format: str,
+    jpeg_quality: int,
+    icc_profile: Optional[bytes],
+    max_bytes: int,
+) -> bytes:
+    """Encode an image, lowering lossy quality until it fits max_bytes.
+
+    For JPEG and WEBP the highest quality that does not exceed the limit is
+    found by binary search. Other formats have no usable quality knob here,
+    so their single encoding is returned even if it is still too large; the
+    caller decides how to handle that.
+    """
+    data = _encode_image(image, pil_format, jpeg_quality, icc_profile)
+    if (
+        len(data) <= max_bytes
+        or pil_format not in ("JPEG", "WEBP")
+        or jpeg_quality <= 1
+    ):
+        return data
+
+    best = _encode_image(image, pil_format, 1, icc_profile)
+    if len(best) > max_bytes:
+        return best
+
+    low, high = 2, jpeg_quality - 1
+    while low <= high:
+        mid = (low + high) // 2
+        candidate = _encode_image(image, pil_format, mid, icc_profile)
+        if len(candidate) <= max_bytes:
+            best = candidate
+            low = mid + 1
+        else:
+            high = mid - 1
+    return best
+
+
+def _save_within_limit(
+    image: Image.Image,
+    source_path,
+    output_path,
+    pil_format: str,
+    jpeg_quality: int = 95,
+    icc_profile: Optional[bytes] = None,
+) -> None:
+    """Save an image without letting the output grow past the source size.
+
+    If even the smallest lossy encoding is larger than the original file,
+    the original bytes are kept so the promise "never larger" still holds.
+    """
+    source = Path(source_path)
+    max_bytes = source.stat().st_size
+    data = _encode_within_limit(
+        image, pil_format, jpeg_quality, icc_profile, max_bytes
+    )
+    if len(data) > max_bytes:
+        logger.warning(
+            f"Could not fit {Path(output_path).name} within {max_bytes} bytes; "
+            "keeping the original file"
+        )
+        data = source.read_bytes()
+    target = Path(output_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
 
 
 class ImageManipulator:
@@ -156,6 +247,8 @@ class ImageManipulator:
         jpeg_quality: int = config.default_jpeg_quality,
         add_dimensions_to_filename: bool = config.default_add_dimensions_to_filename,
         text_overlay: Optional[TextOverlay] = None,
+        resize_enabled: bool = config.default_resize_enabled,
+        limit_file_size: bool = config.default_limit_file_size,
     ):
         self.target_width = target_width
         self.target_height = target_height
@@ -165,6 +258,8 @@ class ImageManipulator:
         self.jpeg_quality = jpeg_quality
         self.add_dimensions_to_filename = add_dimensions_to_filename
         self.text_overlay = text_overlay
+        self.resize_enabled = resize_enabled
+        self.limit_file_size = limit_file_size
 
     def has_text(self) -> bool:
         """Whether a non-blank text overlay is configured."""
@@ -183,15 +278,18 @@ class ImageManipulator:
             A new image; the source is never modified.
         """
         image = _normalize_mode(image)
-        if self.rotate_portrait_to_landscape and image.height > image.width:
-            # 90° clockwise, so the result is wider than it is tall.
-            image = image.transpose(Image.Transpose.ROTATE_270)
-        result = resize_image(
-            image,
-            self.target_width,
-            self.target_height,
-            self.maintain_aspect,
-        )
+        if not self.resize_enabled:
+            result = image.copy()
+        else:
+            if self.rotate_portrait_to_landscape and image.height > image.width:
+                # 90° clockwise, so the result is wider than it is tall.
+                image = image.transpose(Image.Transpose.ROTATE_270)
+            result = resize_image(
+                image,
+                self.target_width,
+                self.target_height,
+                self.maintain_aspect,
+            )
         if self.has_text():
             overlaid = self.text_overlay.apply_text(result)
             if overlaid is not None:
@@ -279,13 +377,23 @@ class ImageManipulator:
             output_path, pil_format = self.resolve_output_path(
                 path, output_dir, rendered, overwrite
             )
-            save_image(
-                rendered,
-                output_path,
-                pil_format,
-                jpeg_quality=self.jpeg_quality,
-                icc_profile=icc_profile,
-            )
+            if self.limit_file_size:
+                _save_within_limit(
+                    rendered,
+                    path,
+                    output_path,
+                    pil_format,
+                    jpeg_quality=self.jpeg_quality,
+                    icc_profile=icc_profile,
+                )
+            else:
+                save_image(
+                    rendered,
+                    output_path,
+                    pil_format,
+                    jpeg_quality=self.jpeg_quality,
+                    icc_profile=icc_profile,
+                )
             logger.info(f"Processed {path.name} -> {output_path}")
             return ProcessResult(True, output_path=output_path)
         except Exception as e:

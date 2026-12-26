@@ -123,6 +123,9 @@ class ManipulatorApp:
     def _create_vars(self) -> None:
         """Create Tk variables with default values."""
         # Resize settings
+        self.resize_enabled_var = tk.BooleanVar(
+            value=config.default_resize_enabled
+        )
         self.width_var = tk.StringVar(value=str(config.default_width))
         self.height_var = tk.StringVar(value=str(config.default_height))
         self.preset_var = tk.StringVar(value=tr("resize.custom"))
@@ -137,6 +140,10 @@ class ManipulatorApp:
         )
         self.output_format_var = tk.StringVar(value=config.default_output_format)
         self.jpeg_quality_var = tk.StringVar(value=str(config.default_jpeg_quality))
+        self.limit_file_size_var = tk.BooleanVar(
+            value=config.default_limit_file_size
+        )
+        self._resize_controls = []
 
         # Text settings
         self.enable_text_var = tk.BooleanVar(value=config.default_text_enabled)
@@ -292,30 +299,40 @@ class ManipulatorApp:
         tab.columnconfigure(1, weight=1)
         tab.columnconfigure(3, weight=1)
 
+        ttk.Checkbutton(
+            tab,
+            text=tr("resize.enable"),
+            variable=self.resize_enabled_var,
+        ).grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 5))
+
         ttk.Label(tab, text=tr("resize.width")).grid(
-            row=0, column=0, sticky="w", pady=5
+            row=1, column=0, sticky="w", pady=5
         )
-        ttk.Spinbox(
+        width_spinbox = ttk.Spinbox(
             tab,
             from_=config.min_dimension,
             to=config.max_dimension,
             textvariable=self.width_var,
             width=12,
-        ).grid(row=0, column=1, sticky="w", padx=5, pady=5)
+        )
+        width_spinbox.grid(row=1, column=1, sticky="w", padx=5, pady=5)
+        self._resize_controls.append((width_spinbox, "normal"))
 
         ttk.Label(tab, text=tr("resize.height")).grid(
-            row=0, column=2, sticky="w", padx=(16, 0), pady=5
+            row=1, column=2, sticky="w", padx=(16, 0), pady=5
         )
-        ttk.Spinbox(
+        height_spinbox = ttk.Spinbox(
             tab,
             from_=config.min_dimension,
             to=config.max_dimension,
             textvariable=self.height_var,
             width=12,
-        ).grid(row=0, column=3, sticky="w", padx=5, pady=5)
+        )
+        height_spinbox.grid(row=1, column=3, sticky="w", padx=5, pady=5)
+        self._resize_controls.append((height_spinbox, "normal"))
 
         ttk.Label(tab, text=tr("resize.preset")).grid(
-            row=1, column=0, sticky="w", pady=5
+            row=2, column=0, sticky="w", pady=5
         )
         preset_names = [
             tr("resize.custom") if name == "Custom" else name
@@ -328,29 +345,34 @@ class ManipulatorApp:
             state="readonly",
             width=14,
         )
-        preset_combo.grid(row=1, column=1, sticky="w", padx=5, pady=5)
+        preset_combo.grid(row=2, column=1, sticky="w", padx=5, pady=5)
         preset_combo.bind("<<ComboboxSelected>>", self._on_preset_selected)
+        self._resize_controls.append((preset_combo, "readonly"))
 
-        ttk.Checkbutton(
+        maintain_aspect_check = ttk.Checkbutton(
             tab,
             text=tr("resize.maintain_aspect"),
             variable=self.maintain_aspect_var,
-        ).grid(row=2, column=0, columnspan=2, sticky="w", pady=5)
+        )
+        maintain_aspect_check.grid(row=3, column=0, columnspan=2, sticky="w", pady=5)
+        self._resize_controls.append((maintain_aspect_check, "normal"))
 
         ttk.Checkbutton(
             tab,
             text=tr("resize.add_size"),
             variable=self.add_dimensions_var,
-        ).grid(row=2, column=2, columnspan=2, sticky="w", pady=5)
+        ).grid(row=3, column=2, columnspan=2, sticky="w", pady=5)
 
-        ttk.Checkbutton(
+        rotate_portrait_check = ttk.Checkbutton(
             tab,
             text=tr("resize.rotate_portrait"),
             variable=self.rotate_portrait_var,
-        ).grid(row=3, column=0, columnspan=4, sticky="w", pady=5)
+        )
+        rotate_portrait_check.grid(row=4, column=0, columnspan=4, sticky="w", pady=5)
+        self._resize_controls.append((rotate_portrait_check, "normal"))
 
         ttk.Separator(tab, orient="horizontal").grid(
-            row=4, column=0, columnspan=4, sticky="ew", pady=10
+            row=5, column=0, columnspan=4, sticky="ew", pady=10
         )
 
         ttk.Label(
@@ -358,7 +380,7 @@ class ManipulatorApp:
             text=tr("resize.hint"),
             foreground="#666666",
             justify="left",
-        ).grid(row=5, column=0, columnspan=4, sticky="w")
+        ).grid(row=6, column=0, columnspan=4, sticky="w")
 
     def _create_text_tab(self, tab: ttk.Frame) -> None:
         """Create the text overlay controls."""
@@ -554,6 +576,12 @@ class ManipulatorApp:
             variable=self.overwrite_var,
         ).pack(side=tk.LEFT)
 
+        ttk.Checkbutton(
+            frame,
+            text=tr("output.limit_size"),
+            variable=self.limit_file_size_var,
+        ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
     def _create_action_section(self, parent: ttk.Frame) -> None:
         """Create action buttons and the status bar."""
         actions = ttk.Frame(parent)
@@ -592,6 +620,7 @@ class ManipulatorApp:
             self.rotate_portrait_var,
             self.output_format_var,
             self.jpeg_quality_var,
+            self.limit_file_size_var,
             self.text_var,
             self.position_var,
             self.offset_up_var,
@@ -607,6 +636,9 @@ class ManipulatorApp:
             var.trace_add("write", self._on_setting_changed)
 
         self.enable_text_var.trace_add("write", self._on_text_enabled_changed)
+        self.resize_enabled_var.trace_add(
+            "write", self._on_resize_enabled_changed
+        )
 
         self.width_var.trace_add("write", self._on_dimension_changed)
         self.height_var.trace_add("write", self._on_dimension_changed)
@@ -614,6 +646,11 @@ class ManipulatorApp:
     def _on_text_enabled_changed(self, *_args) -> None:
         """Enable or disable the text controls and refresh the preview."""
         self._update_text_controls_state()
+        self._on_setting_changed()
+
+    def _on_resize_enabled_changed(self, *_args) -> None:
+        """Enable or disable the resize controls and refresh the preview."""
+        self._update_resize_controls_state()
         self._on_setting_changed()
 
     def _on_dimension_changed(self, *_args) -> None:
@@ -747,15 +784,33 @@ class ManipulatorApp:
         if paths:
             self._add_files(paths)
 
+    @staticmethod
+    def _collect_image_paths(items) -> list[str]:
+        """Expand files and folders into supported image paths.
+
+        Folders are walked recursively in a stable order so dropping a folder
+        of photos adds every supported image inside it, including subfolders.
+        """
+        paths = []
+        for item in items:
+            path = os.path.abspath(item)
+            if os.path.isdir(path):
+                for root, dirs, names in os.walk(path):
+                    dirs.sort()
+                    for name in sorted(names):
+                        candidate = os.path.join(root, name)
+                        if candidate.lower().endswith(config.valid_extensions):
+                            paths.append(candidate)
+            elif os.path.isfile(path) and path.lower().endswith(
+                config.valid_extensions
+            ):
+                paths.append(path)
+        return paths
+
     def _add_files(self, files) -> None:
-        """Add supported image files to the list."""
+        """Add supported image files (or images inside folders) to the list."""
         added = 0
-        for file_path in files:
-            path = os.path.abspath(file_path)
-            if not os.path.isfile(path):
-                continue
-            if not path.lower().endswith(config.valid_extensions):
-                continue
+        for path in self._collect_image_paths(files):
             if path in self.image_paths:
                 continue
             self.image_paths.append(path)
@@ -882,6 +937,7 @@ class ManipulatorApp:
         return {
             "language": validate_language(self.language_var.get()),
             "check_updates": bool(self.check_updates_var.get()),
+            "resize_enabled": bool(self.resize_enabled_var.get()),
             "width": self._int_value(
                 self.width_var, config.default_width,
                 config.min_dimension, config.max_dimension,
@@ -898,6 +954,7 @@ class ManipulatorApp:
                 self.jpeg_quality_var, config.default_jpeg_quality,
                 config.min_jpeg_quality, config.max_jpeg_quality,
             ),
+            "limit_file_size": bool(self.limit_file_size_var.get()),
             "text_enabled": bool(self.enable_text_var.get()),
             "text": self.text_var.get(),
             "color": self.text_color,
@@ -928,6 +985,7 @@ class ManipulatorApp:
 
         self.language_var.set(validate_language(saved.get("language")))
         self.check_updates_var.set(saved["check_updates"])
+        self.resize_enabled_var.set(saved["resize_enabled"])
         self.width_var.set(str(saved["width"]))
         self.height_var.set(str(saved["height"]))
         self.maintain_aspect_var.set(saved["maintain_aspect"])
@@ -935,6 +993,8 @@ class ManipulatorApp:
         self.rotate_portrait_var.set(saved["rotate_portrait"])
         self.output_format_var.set(saved["output_format"])
         self.jpeg_quality_var.set(str(saved["jpeg_quality"]))
+        self.limit_file_size_var.set(saved["limit_file_size"])
+        self._update_resize_controls_state()
 
         self.enable_text_var.set(saved["text_enabled"])
         self.text_var.set(saved["text"])
@@ -979,11 +1039,14 @@ class ManipulatorApp:
         self.preset_var.set(tr("resize.custom"))
         self.language_var.set(detect_system_language())
         self.check_updates_var.set(config.default_check_updates)
+        self.resize_enabled_var.set(config.default_resize_enabled)
+        self._update_resize_controls_state()
         self.maintain_aspect_var.set(config.default_maintain_aspect_ratio)
         self.add_dimensions_var.set(config.default_add_dimensions_to_filename)
         self.rotate_portrait_var.set(config.default_rotate_portrait_to_landscape)
         self.output_format_var.set(config.default_output_format)
         self.jpeg_quality_var.set(str(config.default_jpeg_quality))
+        self.limit_file_size_var.set(config.default_limit_file_size)
 
         self.enable_text_var.set(config.default_text_enabled)
         self.text_var.set(config.default_text)
@@ -1018,6 +1081,12 @@ class ManipulatorApp:
             self.text_color = color[1]
             self.color_preview.config(bg=self.text_color)
             self._on_setting_changed()
+
+    def _update_resize_controls_state(self) -> None:
+        """Disable the resize controls when resizing is turned off."""
+        enabled = bool(self.resize_enabled_var.get())
+        for widget, state in self._resize_controls:
+            widget.config(state=state if enabled else "disabled")
 
     def _update_text_controls_state(self) -> None:
         """Disable the text controls when the overlay is turned off."""
@@ -1278,6 +1347,8 @@ class ManipulatorApp:
             ),
             add_dimensions_to_filename=bool(self.add_dimensions_var.get()),
             text_overlay=text_overlay,
+            resize_enabled=bool(self.resize_enabled_var.get()),
+            limit_file_size=bool(self.limit_file_size_var.get()),
         )
 
     # --- Helpers ---

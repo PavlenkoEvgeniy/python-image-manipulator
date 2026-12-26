@@ -12,14 +12,15 @@ single application. Batch-process images in one pass:
 ## ✨ Features
 
 - 📦 **Batch processing** — every loaded image is processed with the same settings
-- 🖱️ **Drag & drop** — drop files onto the window (requires `tkinterdnd2`)
-- 📏 **Resizing** — width/height, presets, and aspect-ratio preservation
+- 🖱️ **Drag & drop** — drop image files or whole folders onto the window (requires `tkinterdnd2`)
+- 📏 **Resizing** — width/height, presets, aspect-ratio preservation, or turn resizing off completely
 - 🔄 **Portrait rotation** — optionally turn portrait images into landscape before resizing
 - 🎨 **Custom icon** — the window, About dialog, and executables share one icon
 - 🔤 **Text** — content, color, position, offsets, font family, style, and size
 - 🎨 **Fonts** — system font families or a custom `.ttf`/`.otf` file
 - 👁️ **Live preview** — the result and output size update as settings change
 - 💾 **Output formats** — JPEG, PNG, WEBP, BMP; transparency is flattened onto white for JPEG/BMP
+- 📉 **File size limit** — optionally never let an output file grow larger than its source
 - 🧭 **Orientation** — EXIF rotation is baked into the pixels before resizing
 - 💽 **Settings persistence** — all settings are restored on the next launch
 - 📊 **Progress and errors** — processing runs in a background thread with a batch summary
@@ -37,6 +38,17 @@ single application. Batch-process images in one pass:
 **Order matters:** an image is resized first, and the text is then drawn on the
 resulting size. Font size is therefore measured in pixels of the **output**
 image, not the source image.
+
+**Turning resizing off:** clear “Resize images” on the Resize tab to keep every
+image at its original pixel size. Width, height, preset, aspect ratio, and
+portrait rotation controls are disabled while the switch is off; the text
+overlay and output settings still apply.
+
+**File size limit:** with “Never make output files larger than originals”
+enabled, JPEG and WEBP quality is reduced as far as needed (down to 1) so the
+result is not larger than the source file. PNG is saved with maximum
+compression; if a format cannot be made small enough this way, the original
+file is kept unchanged.
 
 **Portrait images:** with “Rotate portrait images to landscape” enabled,
 images taller than they are wide are rotated 90° clockwise **before**
@@ -156,10 +168,13 @@ image-manipulator
 
 ### How to Use
 
-1. Click **Add Images…** or drag files onto the window.
-2. On the **Resize** tab, set the dimensions, preset, and aspect ratio.
+1. Click **Add Images…** or drag image files or folders onto the window (folders
+   are scanned recursively).
+2. On the **Resize** tab, set the dimensions, preset, and aspect ratio — or clear
+   **Resize images** to keep the original size.
 3. On the **Text** tab, set the text, color, position, and font.
-4. In the **Output** section, choose the folder, format, and overwrite behavior.
+4. In the **Output** section, choose the folder, format, overwrite behavior, and
+   optionally **Never make output files larger than originals**.
 5. Click **Process All** to process and save every image.
 
 Settings are saved automatically. `File → Reset Settings` restores the defaults
@@ -238,7 +253,7 @@ default while the remaining settings load as-is.
 
 ## ℹ️ About
 
-- **Version:** 1.9.1
+- **Version:** 1.10.0
 - **License:** MIT
 - **Author:** Pavlenko Evgeniy
 - **Email:** [pavlenkoevgeniy85@gmail.com](mailto:pavlenkoevgeniy85@gmail.com)

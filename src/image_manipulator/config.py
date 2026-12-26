@@ -11,7 +11,7 @@ class AppConfig:
     """Application configuration shared by the UI and the pipeline."""
 
     name: str = "Image Manipulator"
-    version: str = "1.9.1"
+    version: str = "1.10.0"
     default_language: str = "en"
     default_check_updates: bool = True
     window_width: int = 1100
@@ -33,11 +33,13 @@ class AppConfig:
     # Resize defaults
     default_width: int = 800
     default_height: int = 600
+    default_resize_enabled: bool = True
     default_maintain_aspect_ratio: bool = True
     default_add_dimensions_to_filename: bool = True
     default_rotate_portrait_to_landscape: bool = False
     default_output_format: str = "JPEG"
     default_jpeg_quality: int = 95
+    default_limit_file_size: bool = False
     output_formats: Tuple[str, ...] = ("JPEG", "PNG", "WEBP", "BMP")
     min_dimension: int = 1
     max_dimension: int = 20000

@@ -12,6 +12,7 @@ def _full_settings():
         {
             "language": "ru",
             "check_updates": False,
+            "resize_enabled": False,
             "width": 640,
             "height": 480,
             "maintain_aspect": False,
@@ -19,6 +20,7 @@ def _full_settings():
             "rotate_portrait": True,
             "output_format": "PNG",
             "jpeg_quality": 80,
+            "limit_file_size": True,
             "text_enabled": False,
             "text": "Hello",
             "color": "#123456",
@@ -63,6 +65,7 @@ class TestValidation:
             {
                 "language": "xx",
                 "check_updates": "yes",
+                "resize_enabled": "yes",
                 "width": "wide",
                 "height": -5,
                 "maintain_aspect": "yes",
@@ -70,6 +73,7 @@ class TestValidation:
                 "rotate_portrait": "yes",
                 "output_format": "GIF",
                 "jpeg_quality": 0,
+                "limit_file_size": "yes",
                 "text_enabled": "yes",
                 "text": 42,
                 "color": "red",
@@ -87,6 +91,7 @@ class TestValidation:
 
         assert result["language"] == config.default_language
         assert result["check_updates"] is config.default_check_updates
+        assert result["resize_enabled"] is config.default_resize_enabled
         assert result["width"] == config.default_width
         assert result["height"] == config.min_dimension
         assert result["maintain_aspect"] is config.default_maintain_aspect_ratio
@@ -122,9 +127,11 @@ class TestValidation:
             {
                 "language": "ja",
                 "check_updates": True,
+                "resize_enabled": False,
                 "width": 1920,
                 "height": 1080,
                 "output_format": "WEBP",
+                "limit_file_size": True,
                 "font_size": 24,
                 "color": "#AABBCC",
             }
@@ -135,6 +142,8 @@ class TestValidation:
         assert result["width"] == 1920
         assert result["height"] == 1080
         assert result["output_format"] == "WEBP"
+        assert result["resize_enabled"] is False
+        assert result["limit_file_size"] is True
         assert result["font_size"] == 24
         assert result["color"] == "#AABBCC"
 

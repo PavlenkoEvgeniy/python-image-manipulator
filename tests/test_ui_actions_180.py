@@ -230,6 +230,88 @@ class TestTextOverlayToggle:
         assert application._get_settings_snapshot()["text_enabled"] is True
 
 
+class TestResizeAndSizeLimitControls:
+    def test_toggle_disables_controls_and_passes_flags(self, app):
+        application, _ = app
+
+        assert application._build_manipulator().resize_enabled is True
+        assert application._build_manipulator().limit_file_size is False
+        assert all(
+            str(widget.cget("state")) != "disabled"
+            for widget, _state in application._resize_controls
+        )
+
+        application.resize_enabled_var.set(False)
+
+        assert application._build_manipulator().resize_enabled is False
+        assert all(
+            str(widget.cget("state")) == "disabled"
+            for widget, _state in application._resize_controls
+        )
+        assert application._get_settings_snapshot()["resize_enabled"] is False
+
+        application.resize_enabled_var.set(True)
+        assert all(
+            str(widget.cget("state")) != "disabled"
+            for widget, _state in application._resize_controls
+        )
+
+        application.limit_file_size_var.set(True)
+        assert application._build_manipulator().limit_file_size is True
+        assert application._get_settings_snapshot()["limit_file_size"] is True
+
+    def test_snapshot_apply_and_reset_include_the_new_settings(self, app):
+        application, _ = app
+        settings = settings_store.default_settings()
+        settings["resize_enabled"] = False
+        settings["limit_file_size"] = True
+
+        application._apply_saved_settings(settings)
+
+        assert application.resize_enabled_var.get() is False
+        assert application.limit_file_size_var.get() is True
+        assert str(application._resize_controls[0][0].cget("state")) == "disabled"
+
+        application._reset_settings_widgets()
+
+        assert application.resize_enabled_var.get() is True
+        assert application.limit_file_size_var.get() is False
+        snapshot = application._get_settings_snapshot()
+        assert snapshot["resize_enabled"] is True
+        assert snapshot["limit_file_size"] is False
+
+
+class TestFolderDrop:
+    def test_collect_expands_folders_recursively(self, tmp_path):
+        nested = tmp_path / "sub"
+        nested.mkdir()
+        first = _image(tmp_path / "b.png")
+        second = _image(nested / "a.jpg")
+        (tmp_path / "note.txt").write_text("x", encoding="utf-8")
+
+        paths = ui.ManipulatorApp._collect_image_paths(
+            [str(tmp_path), str(tmp_path / "missing.png")]
+        )
+
+        assert paths == [first, second]
+
+    def test_drop_folder_adds_images_and_deduplicates(self, app, monkeypatch, tmp_path):
+        application, root = app
+        calls = _dialogs(monkeypatch)
+        folder = tmp_path / "photos"
+        (folder / "sub").mkdir(parents=True)
+        _image(folder / "b.png")
+        _image(folder / "sub" / "a.jpg")
+        data = root.tk.call("list", str(folder))
+
+        application._on_drop(SimpleNamespace(data=data))
+        assert len(application.image_paths) == 2
+
+        application._on_drop(SimpleNamespace(data=data))
+        assert len(application.image_paths) == 2
+        assert calls["warning"]
+
+
 class TestSettingsAndTextHandlers:
     def test_save_apply_reset(self, app, monkeypatch, tmp_path):
         application, _ = app

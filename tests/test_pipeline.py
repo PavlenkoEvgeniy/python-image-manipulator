@@ -1,10 +1,17 @@
 """Tests for the resize → text → save pipeline."""
 
+import os
 from pathlib import Path
 
 from PIL import Image
 
-from image_manipulator.pipeline import ImageManipulator, load_image
+from image_manipulator import pipeline
+from image_manipulator.pipeline import (
+    ImageManipulator,
+    _encode_image,
+    _encode_within_limit,
+    load_image,
+)
 from image_manipulator.resize import OutputFormat
 from image_manipulator.text_overlay import TextOverlay
 
@@ -276,3 +283,131 @@ class TestOrientation:
         with Image.open(result.output_path) as saved:
             # Display orientation is portrait: 200x400 scaled by 2.5
             assert saved.size == (500, 1000)
+
+
+class TestResizeDisabled:
+    """With resizing off the original pixel size is kept."""
+
+    def test_keeps_original_size_and_does_not_mutate_input(self):
+        image = Image.new("RGB", (40, 30), "red")
+        manipulator = ImageManipulator(
+            target_width=200,
+            target_height=200,
+            rotate_portrait_to_landscape=True,
+            resize_enabled=False,
+        )
+
+        result = manipulator.render(image)
+
+        assert result.size == (40, 30)
+        assert result is not image
+
+    def test_portrait_is_not_rotated(self):
+        image = Image.new("RGB", (30, 40), "red")
+        manipulator = ImageManipulator(
+            target_width=200,
+            target_height=200,
+            rotate_portrait_to_landscape=True,
+            resize_enabled=False,
+        )
+
+        assert manipulator.render(image).size == (30, 40)
+
+    def test_text_is_still_drawn(self):
+        image = Image.new("RGB", (120, 80), "red")
+        manipulator = ImageManipulator(
+            target_width=400,
+            target_height=400,
+            resize_enabled=False,
+            text_overlay=TextOverlay(text="Hi", color="#FFFFFF", font_size=20),
+        )
+
+        result = manipulator.render(image)
+
+        assert result.size == (120, 80)
+        assert result.tobytes() != image.tobytes()
+
+
+class TestFileSizeLimit:
+    """The option keeps output files no larger than their sources."""
+
+    def test_lowers_quality_to_fit_the_source_size(self, tmp_path):
+        source = tmp_path / "noise.jpg"
+        noise = Image.frombytes("RGB", (64, 64), os.urandom(64 * 64 * 3))
+        noise.save(source, quality=60)
+        max_bytes = source.stat().st_size
+        manipulator = ImageManipulator(
+            target_width=64,
+            target_height=64,
+            resize_enabled=False,
+            output_format=OutputFormat.JPEG,
+            jpeg_quality=95,
+            limit_file_size=True,
+        )
+
+        result = manipulator.process_path(source, tmp_path / "out")
+
+        assert result.success is True
+        assert result.output_path.stat().st_size <= max_bytes
+
+    def test_falls_back_to_original_bytes_when_nothing_fits(self, tmp_path, caplog):
+        source = tmp_path / "tiny.jpg"
+        Image.new("RGB", (2, 2), "red").save(source)
+        original = source.read_bytes()
+        manipulator = ImageManipulator(
+            target_width=200,
+            target_height=200,
+            output_format=OutputFormat.BMP,
+            limit_file_size=True,
+        )
+
+        with caplog.at_level("WARNING", logger=pipeline.logger.name):
+            result = manipulator.process_path(source, tmp_path / "out")
+
+        assert result.success is True
+        assert result.output_path.read_bytes() == original
+        assert "Could not fit" in caplog.text
+
+    def test_keeps_requested_quality_when_it_fits(self, tmp_path):
+        image = Image.new("RGB", (10, 10), "red")
+        data = _encode_image(image, "JPEG", 95, None)
+
+        assert _encode_within_limit(image, "JPEG", 95, None, len(data)) == data
+
+    def test_quality_one_is_not_reduced_further(self):
+        image = Image.new("RGB", (10, 10), "red")
+
+        assert _encode_within_limit(image, "JPEG", 1, None, 0) == _encode_image(
+            image, "JPEG", 1, None
+        )
+
+    def test_returns_lowest_quality_when_it_is_still_too_large(self, monkeypatch):
+        monkeypatch.setattr(
+            pipeline, "_encode_image", lambda *a, **k: b"x" * 100
+        )
+        image = Image.new("RGB", (1, 1))
+
+        assert len(_encode_within_limit(image, "WEBP", 95, None, 10)) == 100
+
+    def test_binary_search_picks_the_highest_fitting_quality(self, monkeypatch):
+        qualities = []
+
+        def fake_encode(image, pil_format, jpeg_quality=95, icc_profile=None):
+            qualities.append(jpeg_quality)
+            return b"x" * jpeg_quality
+
+        monkeypatch.setattr(pipeline, "_encode_image", fake_encode)
+        image = Image.new("RGB", (1, 1))
+
+        data = _encode_within_limit(image, "JPEG", 95, None, 30)
+
+        assert len(data) == 30
+        assert qualities[0] == 95
+        assert qualities[1] == 1
+        assert qualities[-1] == 31  # last probed quality above the fit boundary
+
+    def test_fits_without_reencoding_when_already_small(self, monkeypatch):
+        monkeypatch.setattr(pipeline, "_encode_image", lambda *a, **k: b"x" * 5)
+        image = Image.new("RGB", (1, 1))
+
+        assert _encode_within_limit(image, "PNG", 95, None, 10) == b"x" * 5
