@@ -87,7 +87,8 @@ deliberately independent of Tkinter:
 - `resize.py`, `text_overlay.py`, and `pipeline.py` must not import Tkinter; keep
   processing logic testable without a display.
 - `ImageManipulator.render()` must not mutate its input image.
-- Output filenames are `<stem>_<WxH>.<ext>`, with the dimensions part conditional.
+- Output filenames are `<stem>_<WxH>.<ext>`, with the dimensions part conditional
+  and only added while resizing is enabled.
   Existing files in the output folder get `_1`, `_2`, … instead of being
   overwritten. `overwrite=True` writes to the original path and keeps its format when
   the suffix is a known output format.

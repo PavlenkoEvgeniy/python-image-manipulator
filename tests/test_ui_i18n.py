@@ -40,7 +40,7 @@ def test_widgets_use_the_detected_language(app):
 
     assert application.language_var.get() == "ru"
     assert application.status_var.get() == "Готово"
-    assert application.preset_var.get() == "Другой"
+    assert application.preset_var.get() == "640x480"
 
 
 def test_snapshot_stores_canonical_enum_tokens(app):

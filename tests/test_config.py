@@ -35,6 +35,16 @@ class TestDefaults:
         assert config.default_resize_enabled is True
         assert config.default_limit_file_size is False
 
+    def test_fresh_install_defaults(self):
+        assert config.default_width == 640
+        assert config.default_height == 480
+        assert config.default_color == "#FFA500"
+        assert config.default_text == "${DD/MM/YYYY}"
+        assert config.default_font_family == "Arial"
+        assert config.default_font_size == 26
+        assert config.default_offset_up == 40
+        assert config.default_offset_left == 40
+
     def test_config_is_an_appconfig(self):
         assert isinstance(AppConfig(), AppConfig)
 

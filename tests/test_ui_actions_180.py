@@ -260,6 +260,61 @@ class TestResizeAndSizeLimitControls:
         assert application._build_manipulator().limit_file_size is True
         assert application._get_settings_snapshot()["limit_file_size"] is True
 
+    def test_add_dimensions_is_disabled_with_resize_and_keeps_value(self, app):
+        application, _ = app
+        add_size = next(
+            widget
+            for widget, _state in application._resize_controls
+            if str(widget.cget("text")) == ui.tr("resize.add_size")
+        )
+        assert application.add_dimensions_var.get() is True
+        assert str(add_size.cget("state")) != "disabled"
+
+        application.resize_enabled_var.set(False)
+
+        assert str(add_size.cget("state")) == "disabled"
+        assert application.add_dimensions_var.get() is True
+        assert application._get_settings_snapshot()["add_dimensions"] is True
+
+        application.resize_enabled_var.set(True)
+        assert str(add_size.cget("state")) != "disabled"
+
+    def test_default_preset_matches_default_dimensions(self, app):
+        application, _ = app
+        assert application.width_var.get() == "640"
+        assert application.height_var.get() == "480"
+        assert application.preset_var.get() == "640x480"
+
+        application.width_var.set("1000")
+        assert application.preset_var.get() == ui.tr("resize.custom")
+        assert (
+            application._preset_label_for_dimensions(1000, 1000)
+            == ui.tr("resize.custom")
+        )
+
+        application._reset_settings_widgets()
+        assert application.preset_var.get() == "640x480"
+
+    def test_color_swatch_opens_picker_only_when_text_enabled(self, app, monkeypatch):
+        application, _ = app
+        calls = []
+
+        def fake_askcolor(**kwargs):
+            calls.append(kwargs)
+            return (None, "#00FF00")
+
+        monkeypatch.setattr(ui.colorchooser, "askcolor", fake_askcolor)
+        assert application.color_preview.bind("<Button-1>")
+
+        application._on_color_preview_clicked()
+        assert len(calls) == 1
+        assert application.text_color == "#00FF00"
+
+        application.enable_text_var.set(False)
+        application._on_color_preview_clicked()
+        assert len(calls) == 1
+        assert str(application.color_preview.cget("cursor")) == ""
+
     def test_snapshot_apply_and_reset_include_the_new_settings(self, app):
         application, _ = app
         settings = settings_store.default_settings()

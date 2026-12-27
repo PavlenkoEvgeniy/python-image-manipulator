@@ -40,12 +40,12 @@ resulting size. Font size is therefore measured in pixels of the **output**
 image, not the source image.
 
 **Turning resizing off:** clear “Resize images” on the Resize tab to keep every
-image at its original pixel size. Width, height, preset, aspect ratio, and
-portrait rotation controls are disabled while the switch is off; the text
-overlay and output settings still apply. When the original image is larger than
-the configured target size, the font size and text offsets are scaled up with
-the image so the text keeps the relative size and placement it would have had
-after resizing.
+image at its original pixel size. Width, height, preset, aspect ratio, portrait
+rotation, and “Add size to filename” controls are disabled while the switch is
+off; the size suffix is not added to filenames. The text overlay and output
+settings still apply. When the original image is larger than the configured
+target size, the font size and text offsets are scaled up with the image so the
+text keeps the relative size and placement it would have had after resizing.
 
 **Cancelling a batch:** while “Process All” is running, “Cancel” becomes
 available. It stops the batch after the image currently being processed; images
@@ -67,7 +67,7 @@ unchanged.
 
 | Setting | Filename part |
 |---------|---------------|
-| “Add size to filename” | `_<width>x<height>` |
+| “Add size to filename” (with resizing on) | `_<width>x<height>` |
 
 For example: `photo_800x600.jpg`. If a file with that name already exists
 in the output folder, a numeric suffix is added: `photo_800x600_1.jpg`.
@@ -261,7 +261,7 @@ default while the remaining settings load as-is.
 
 ## ℹ️ About
 
-- **Version:** 1.11.0
+- **Version:** 1.12.0
 - **License:** MIT
 - **Author:** Pavlenko Evgeniy
 - **Email:** [pavlenkoevgeniy85@gmail.com](mailto:pavlenkoevgeniy85@gmail.com)

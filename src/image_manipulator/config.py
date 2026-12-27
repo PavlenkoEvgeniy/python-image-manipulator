@@ -11,7 +11,7 @@ class AppConfig:
     """Application configuration shared by the UI and the pipeline."""
 
     name: str = "Image Manipulator"
-    version: str = "1.11.0"
+    version: str = "1.12.0"
     default_language: str = "en"
     default_check_updates: bool = True
     window_width: int = 1100
@@ -31,8 +31,8 @@ class AppConfig:
     font_extensions: Tuple[str, ...] = (".ttf", ".otf")
 
     # Resize defaults
-    default_width: int = 800
-    default_height: int = 600
+    default_width: int = 640
+    default_height: int = 480
     default_resize_enabled: bool = True
     default_maintain_aspect_ratio: bool = True
     default_add_dimensions_to_filename: bool = True
@@ -58,12 +58,12 @@ class AppConfig:
 
     # Text styling defaults
     default_text_enabled: bool = True
-    default_text: str = "Your text"
-    default_color: str = "#FFFFFF"
-    default_font_size: int = 40
+    default_text: str = "${DD/MM/YYYY}"
+    default_color: str = "#FFA500"
+    default_font_size: int = 26
     default_position: str = "bottom right"
-    default_offset_up: int = 20
-    default_offset_left: int = 20
+    default_offset_up: int = 40
+    default_offset_left: int = 40
     default_font_style: str = "Normal"
     default_font_family: str = "Arial"
 

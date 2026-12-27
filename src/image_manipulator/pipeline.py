@@ -342,7 +342,7 @@ class ImageManipulator:
         output_dir.mkdir(parents=True, exist_ok=True)
 
         parts = [input_path.stem]
-        if self.add_dimensions_to_filename:
+        if self.add_dimensions_to_filename and self.resize_enabled:
             parts.append(f"{rendered.width}x{rendered.height}")
 
         stem = "_".join(parts)

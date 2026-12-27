@@ -327,6 +327,21 @@ class TestResizeDisabled:
         assert result.size == (120, 80)
         assert result.tobytes() != image.tobytes()
 
+    def test_no_dimensions_suffix_in_filename(self, tmp_path):
+        source = _make_image(tmp_path / "photo.png")
+        manipulator = ImageManipulator(
+            target_width=200,
+            target_height=100,
+            output_format=OutputFormat.PNG,
+            add_dimensions_to_filename=True,
+            resize_enabled=False,
+        )
+
+        result = manipulator.process_path(source, tmp_path / "out")
+
+        assert result.success is True
+        assert result.output_path.name == "photo.png"
+
     def test_text_scales_with_original_when_larger_than_target(self):
         image = Image.new("RGB", (400, 300), "red")
         overlay = TextOverlay(

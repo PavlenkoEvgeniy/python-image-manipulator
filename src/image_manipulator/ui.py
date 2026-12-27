@@ -129,7 +129,11 @@ class ManipulatorApp:
         )
         self.width_var = tk.StringVar(value=str(config.default_width))
         self.height_var = tk.StringVar(value=str(config.default_height))
-        self.preset_var = tk.StringVar(value=tr("resize.custom"))
+        self.preset_var = tk.StringVar(
+            value=self._preset_label_for_dimensions(
+                config.default_width, config.default_height
+            )
+        )
         self.maintain_aspect_var = tk.BooleanVar(
             value=config.default_maintain_aspect_ratio
         )
@@ -358,11 +362,13 @@ class ManipulatorApp:
         maintain_aspect_check.grid(row=3, column=0, columnspan=2, sticky="w", pady=5)
         self._resize_controls.append((maintain_aspect_check, "normal"))
 
-        ttk.Checkbutton(
+        add_dimensions_check = ttk.Checkbutton(
             tab,
             text=tr("resize.add_size"),
             variable=self.add_dimensions_var,
-        ).grid(row=3, column=2, columnspan=2, sticky="w", pady=5)
+        )
+        add_dimensions_check.grid(row=3, column=2, columnspan=2, sticky="w", pady=5)
+        self._resize_controls.append((add_dimensions_check, "normal"))
 
         rotate_portrait_check = ttk.Checkbutton(
             tab,
@@ -411,8 +417,10 @@ class ManipulatorApp:
             height=1,
             relief=tk.RIDGE,
             bd=2,
+            cursor="hand2",
         )
         self.color_preview.grid(row=2, column=1, sticky="w", padx=5, pady=5)
+        self.color_preview.bind("<Button-1>", self._on_color_preview_clicked)
         choose_color_button = ttk.Button(
             tab, text=tr("text.choose_color"), command=self.choose_color
         )
@@ -668,6 +676,13 @@ class ManipulatorApp:
         if not self._applying_preset:
             self.preset_var.set(tr("resize.custom"))
         self._on_setting_changed()
+
+    def _preset_label_for_dimensions(self, width: int, height: int) -> str:
+        """Return the preset label matching the dimensions, or Custom."""
+        for name, preset_width, preset_height in config.presets:
+            if name != "Custom" and (preset_width, preset_height) == (width, height):
+                return name
+        return tr("resize.custom")
 
     def _on_setting_changed(self, *_args) -> None:
         """Refresh the preview and autosave, both debounced."""
@@ -998,6 +1013,9 @@ class ManipulatorApp:
         self.resize_enabled_var.set(saved["resize_enabled"])
         self.width_var.set(str(saved["width"]))
         self.height_var.set(str(saved["height"]))
+        self.preset_var.set(
+            self._preset_label_for_dimensions(saved["width"], saved["height"])
+        )
         self.maintain_aspect_var.set(saved["maintain_aspect"])
         self.add_dimensions_var.set(saved["add_dimensions"])
         self.rotate_portrait_var.set(saved["rotate_portrait"])
@@ -1046,7 +1064,11 @@ class ManipulatorApp:
         """Reset all setting widgets to their defaults."""
         self.width_var.set(str(config.default_width))
         self.height_var.set(str(config.default_height))
-        self.preset_var.set(tr("resize.custom"))
+        self.preset_var.set(
+            self._preset_label_for_dimensions(
+                config.default_width, config.default_height
+            )
+        )
         self.language_var.set(detect_system_language())
         self.check_updates_var.set(config.default_check_updates)
         self.resize_enabled_var.set(config.default_resize_enabled)
@@ -1080,6 +1102,12 @@ class ManipulatorApp:
 
     # --- Text settings widget handlers ---
 
+    def _on_color_preview_clicked(self, _event=None) -> None:
+        """Open the color picker when the swatch is clicked while text is on."""
+        if not self.enable_text_var.get():
+            return
+        self.choose_color()
+
     def choose_color(self) -> None:
         """Open the color picker."""
         color = colorchooser.askcolor(
@@ -1103,6 +1131,7 @@ class ManipulatorApp:
         enabled = bool(self.enable_text_var.get())
         for widget, state in self._text_controls:
             widget.config(state=state if enabled else "disabled")
+        self.color_preview.config(cursor="hand2" if enabled else "")
         if enabled:
             # A custom font file owns the selection until it is dropped.
             self.font_family_combo.config(
