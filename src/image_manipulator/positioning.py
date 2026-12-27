@@ -1,5 +1,7 @@
 """Window positioning helpers shared by the main window and dialogs."""
 
+from __future__ import annotations
+
 import tkinter as tk
 from typing import Optional
 

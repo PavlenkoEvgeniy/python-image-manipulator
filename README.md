@@ -116,8 +116,10 @@ When enabled (the default), the application asks the GitHub Releases API at
 every startup whether a newer version exists. Only public release metadata is
 read — no personal data or usage information is sent. If a newer version is
 found, a dialog shows the direct download link for the running OS (Linux,
-Windows, or macOS); the button opens it in the default browser. When the
-platform asset is missing, the release page is used instead.
+Windows 7/8, Windows 10/11, or macOS); on Windows the legacy `windows7`
+installer is selected on Windows 7/8/8.1 and the modern installer on Windows
+10/11. The button opens it in the default browser. When the matching platform
+asset is missing, the release page is used instead.
 
 Turn the automatic check off under **Help → Check for Updates Automatically**.
 **Help → Check for Updates…** runs a check on demand. Automatic failures are
@@ -131,7 +133,8 @@ Installers are published with every release:
 |----------|-----------|---------|
 | Debian / Ubuntu | `ImageManipulator-<version>-linux-amd64.deb` | `sudo apt install ./<file>.deb` |
 | Fedora / RHEL / openSUSE | `ImageManipulator-<version>-linux-<arch>.rpm` | `sudo dnf install ./<file>.rpm` or `sudo zypper install ./<file>.rpm` |
-| Windows 10/11 | `ImageManipulator-<version>-windows-setup.exe` | Run the wizard |
+| Windows 10/11 (64-bit) | `ImageManipulator-<version>-windows-setup.exe` | Run the wizard |
+| Windows 7 SP1 / 8 / 8.1 | `ImageManipulator-<version>-windows7-setup.exe` | Run the wizard (32-bit build; works on 32-bit and 64-bit Windows) |
 | macOS | `ImageManipulator-<version>-macos.dmg` | Open and drag to Applications |
 
 | Platform | Uninstall |
@@ -140,6 +143,12 @@ Installers are published with every release:
 | Fedora / RHEL / openSUSE | `sudo dnf remove image-manipulator` or `sudo zypper remove image-manipulator` |
 | Windows | Settings → Apps → Image Manipulator → Uninstall |
 | macOS | Move Image Manipulator from Applications to the Trash |
+
+Windows 7 SP1 also needs update **KB2533623** and the **Universal C Runtime**
+(**KB2999226**), which is present on up-to-date Windows installations. The
+Windows 10/11 installer refuses to run on Windows 7/8; use the `windows7`
+installer there. The update check offers the installer that matches the running
+Windows version.
 
 The installers are unsigned. Windows SmartScreen and macOS Gatekeeper may warn;
 on macOS, right-click the app and choose **Open** the first time. The
@@ -156,7 +165,8 @@ source .venv/bin/activate  # Linux/macOS
 pip install -e ".[dev,dnd,multimonitor]"
 ```
 
-Minimum dependency: `Pillow>=10`.
+Requires Python 3.8 or newer. Minimum dependency: `Pillow>=10` (Pillow 10.x is
+selected automatically on Python 3.8; newer Python gets the latest Pillow).
 Optional: `tkinterdnd2` (drag & drop) and `screeninfo` (centering the window on
 the monitor under the pointer).
 
@@ -236,7 +246,8 @@ Installers are built by CI (`.github/workflows/build.yml`):
 | Platform | Packaging |
 |----------|-----------|
 | Linux | `packaging/linux/build_packages.sh` builds `.deb` and `.rpm` |
-| Windows | `packaging/windows/image-manipulator.iss` (Inno Setup) builds `setup.exe` |
+| Windows 10/11 (64-bit) | Python 3.14 + `packaging/windows/image-manipulator.iss` builds `windows-setup.exe` |
+| Windows 7 SP1 / 8 / 8.1 | Python 3.8.10 (32-bit) + Pillow 10.4.0 + PyInstaller 5.13.1 + `packaging/windows/image-manipulator-legacy.iss` builds `windows7-setup.exe` |
 | macOS | `hdiutil` wraps `Image Manipulator.app` into a `.dmg` |
 
 Regenerate every icon variant (PNG 1024, ICO with sizes 16–256, ICNS, and a
@@ -261,7 +272,7 @@ default while the remaining settings load as-is.
 
 ## ℹ️ About
 
-- **Version:** 1.12.0
+- **Version:** 1.13.0
 - **License:** MIT
 - **Author:** Pavlenko Evgeniy
 - **Email:** [pavlenkoevgeniy85@gmail.com](mailto:pavlenkoevgeniy85@gmail.com)

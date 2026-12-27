@@ -86,6 +86,24 @@ def platform_asset_key(platform: Optional[str] = None) -> str:
     return "linux"
 
 
+def windows_platform_version() -> Optional[Tuple[int, int]]:
+    """Return the Windows major/minor version, or None outside Windows."""
+    get_version = getattr(sys, "getwindowsversion", None)
+    if not sys.platform.startswith("win") or get_version is None:
+        return None
+    info = get_version()
+    return int(info.major), int(info.minor)
+
+
+def is_legacy_windows(version: Optional[Tuple[int, int]] = None) -> bool:
+    """True on Windows 7, 8, and 8.1, where the modern build cannot run."""
+    if version is None:
+        version = windows_platform_version()
+    if version is None:
+        return False
+    return version < (10, 0)
+
+
 def linux_package_kind(
     os_release: str = "/etc/os-release",
     which=shutil.which,
@@ -133,12 +151,14 @@ def pick_download_url(
     platform: Optional[str] = None,
     release_url: str = RELEASES_PAGE,
     package_kind: Optional[str] = None,
+    windows_version: Optional[Tuple[int, int]] = None,
 ) -> str:
     """Pick the direct installer URL for the platform.
 
-    Linux prefers the package type of the running distribution; macOS and
-    Windows prefer disk-image and setup installers. Falls back to the release
-    page when no suitable asset exists.
+    Linux prefers the package type of the running distribution; macOS prefers
+    disk images; Windows picks the legacy ``windows7`` installer on Windows
+    7/8/8.1 and the modern installer on Windows 10/11. Falls back to the
+    release page when no suitable asset exists.
     """
     key = platform_asset_key(platform)
     matches = _https_assets(assets, key)
@@ -152,9 +172,18 @@ def pick_download_url(
                 if name.endswith(suffix):
                     return url
     elif key == "windows":
-        for name, url in matches:
+        legacy = is_legacy_windows(windows_version)
+        candidates = [
+            (name, url)
+            for name, url in matches
+            if ("windows7" in name) == legacy
+        ]
+        for name, url in candidates:
             if "setup" in name or name.endswith(".msi"):
                 return url
+        if legacy or not candidates:
+            return release_url
+        return candidates[0][1]
     elif key == "macos":
         for name, url in matches:
             if name.endswith((".dmg", ".pkg")):
@@ -168,6 +197,7 @@ def parse_latest_release(
     platform: Optional[str] = None,
     current_version: str = __version__,
     package_kind: Optional[str] = None,
+    windows_version: Optional[Tuple[int, int]] = None,
 ) -> Optional[UpdateInfo]:
     """Turn a GitHub ``releases/latest`` payload into UpdateInfo.
 
@@ -194,6 +224,7 @@ def parse_latest_release(
             platform=platform,
             release_url=release_url,
             package_kind=package_kind,
+            windows_version=windows_version,
         ),
         release_url=release_url,
     )

@@ -1,5 +1,6 @@
 # Image Manipulator - runtime dependencies
-Pillow>=10.0.0
+Pillow>=10.0.0,<11; python_version < "3.9"
+Pillow>=10.0.0; python_version >= "3.9"
 
 # Optional runtime dependencies
 tkinterdnd2>=0.3.0

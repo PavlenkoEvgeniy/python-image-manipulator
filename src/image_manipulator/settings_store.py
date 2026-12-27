@@ -6,6 +6,8 @@ corrupt file falls back silently to defaults, and each invalid field falls
 back to its own default while the remaining fields load as-is.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re

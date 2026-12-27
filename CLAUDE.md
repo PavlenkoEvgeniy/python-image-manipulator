@@ -41,9 +41,13 @@ python tools/generate_icon.py    # regenerate assets/icon.{png,ico,icns} + packa
 ```
 
 CI (`.github/workflows/build.yml`) runs tests on Ubuntu, Windows, and macOS with
-Python 3.14, builds PyInstaller binaries, and publishes a release when a `v*` tag is
-pushed. Releases contain exactly three binaries; GitHub adds the source archives
-automatically.
+Python 3.14, plus a legacy Windows job with Python 3.8.10 (32-bit), builds
+PyInstaller binaries, and publishes a release when a `v*` tag is pushed. Releases
+contain installers for Linux (`.deb`, `.rpm`), Windows 10/11 (`windows-setup.exe`),
+Windows 7/8 (`windows7-setup.exe`), and macOS (`.dmg`); GitHub adds the source
+archives automatically. Source code must remain Python 3.8 compatible
+(`requires-python = ">=3.8"`; the legacy Windows build uses Python 3.8.10, Pillow
+10.4.0, and PyInstaller 5.13.1).
 
 ## Architecture
 
@@ -174,17 +178,25 @@ A setting touches several layers:
     `packaging/linux/build_packages.sh`. Both install `/usr/bin/image-manipulator`,
     a desktop entry, and a 256 px icon. The RPM spec disables `__os_install_post`
     so the one-file payload is never stripped.
-  - Windows: Inno Setup `setup.exe` built from
-    `packaging/windows/image-manipulator.iss`; installs to `{autopf}`, creates Start
-    Menu and optional desktop shortcuts, and registers an uninstaller in
-    Apps & Features.
+  - Windows 10/11: Inno Setup `windows-setup.exe` built from
+    `packaging/windows/image-manipulator.iss` with Python 3.14 x64
+    (`MinVersion=10.0`); installs to `{autopf}`, creates Start Menu and optional
+    desktop shortcuts, and registers an uninstaller in Apps & Features.
+  - Windows 7 SP1 / 8 / 8.1: 32-bit PyInstaller build with Python 3.8.10 x86,
+    Pillow 10.4.0, and PyInstaller 5.13.1, packaged by
+    `packaging/windows/image-manipulator-legacy.iss` (`MinVersion=6.1sp1`,
+    `ArchitecturesAllowed=x86compatible x64compatible`, output
+    `windows7-setup.exe`). Runs on 32-bit and 64-bit legacy Windows; Windows 7
+    needs KB2533623 and the Universal C Runtime KB2999226.
   - macOS: a `.dmg` containing `Image Manipulator.app` and an `/Applications`
     symlink, created with `hdiutil` on the macOS runner.
 - Installers are unsigned: macOS Gatekeeper and Windows SmartScreen may warn. Do not
   claim they are signed or notarized.
 - The update checker picks the installer for the running system: Linux `.deb` or
-  `.rpm` via `/etc/os-release` (falling back to available tools), Windows `setup.exe`,
-  macOS `.dmg`/`.pkg`, and the release page when no matching asset exists.
+  `.rpm` via `/etc/os-release` (falling back to available tools), Windows
+  `windows7-setup.exe` on Windows 7/8/8.1 (`sys.getwindowsversion()` major < 10) and
+  `windows-setup.exe` on Windows 10/11, macOS `.dmg`/`.pkg`, and the release page
+  when no matching asset exists.
 - The release job uploads the installer globs only. Do not use `artifacts/**/*` — it
   leaks the macOS `.app` bundle internals into release assets.
 - The version is duplicated in `src/image_manipulator/__init__.py`,

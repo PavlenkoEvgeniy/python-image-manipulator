@@ -1,5 +1,7 @@
 """Tkinter main window for Image Manipulator."""
 
+from __future__ import annotations
+
 import logging
 import os
 import queue
