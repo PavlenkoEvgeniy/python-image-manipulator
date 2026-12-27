@@ -499,6 +499,25 @@ class TextOverlay:
         self.offset_up = offset_up
         self.offset_left = offset_left
 
+    def with_scale(self, factor: float) -> "TextOverlay":
+        """Return a copy with font size and offsets multiplied by factor.
+
+        Used when resizing is disabled and the original image is larger than
+        the configured target size: scaling the overlay keeps the text at the
+        same relative size it would have had on the resized image.
+        """
+        return TextOverlay(
+            text=self.text,
+            color=self.color,
+            font_family=self.font_family,
+            font_path=self.font_path,
+            font_size=max(1, round(self.font_size * factor)),
+            font_style=self.font_style,
+            position=self.position,
+            offset_up=max(0, round(self.offset_up * factor)),
+            offset_left=max(0, round(self.offset_left * factor)),
+        )
+
     # --- Font resolution ---
 
     @staticmethod

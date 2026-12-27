@@ -327,6 +327,28 @@ class TestResizeDisabled:
         assert result.size == (120, 80)
         assert result.tobytes() != image.tobytes()
 
+    def test_text_scales_with_original_when_larger_than_target(self):
+        image = Image.new("RGB", (400, 300), "red")
+        overlay = TextOverlay(
+            text="Hi",
+            color="#FFFFFF",
+            font_size=20,
+            offset_up=5,
+            offset_left=5,
+        )
+        manipulator = ImageManipulator(
+            target_width=100,
+            target_height=75,
+            resize_enabled=False,
+            text_overlay=overlay,
+        )
+
+        result = manipulator.render(image)
+
+        expected = overlay.with_scale(4).apply_text(image.copy())
+        assert result.size == (400, 300)
+        assert result.tobytes() == expected.tobytes()
+
 
 class TestFileSizeLimit:
     """The option keeps output files no larger than their sources."""

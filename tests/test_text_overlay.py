@@ -10,6 +10,45 @@ def _sample_image():
     return Image.new("RGB", (200, 100), "red")
 
 
+class TestScaling:
+    """Scaling keeps the overlay proportional when resizing is off."""
+
+    def test_with_scale_scales_font_and_offsets(self):
+        overlay = TextOverlay(
+            text="Hi",
+            color="#FFFFFF",
+            font_family="Arial",
+            font_path="/tmp/font.ttf",
+            font_size=10,
+            font_style="Bold",
+            position="top left",
+            offset_up=3,
+            offset_left=4,
+        )
+
+        scaled = overlay.with_scale(2.5)
+
+        assert scaled is not overlay
+        assert scaled.text == "Hi"
+        assert scaled.color == "#FFFFFF"
+        assert scaled.font_family == "Arial"
+        assert scaled.font_path == "/tmp/font.ttf"
+        assert scaled.font_style == "Bold"
+        assert scaled.position == "top left"
+        assert scaled.font_size == 25
+        assert scaled.offset_up == 8
+        assert scaled.offset_left == 10
+
+    def test_with_scale_never_drops_font_size_to_zero(self):
+        overlay = TextOverlay(text="Hi", font_size=1, offset_up=0, offset_left=0)
+
+        scaled = overlay.with_scale(0.1)
+
+        assert scaled.font_size == 1
+        assert scaled.offset_up == 0
+        assert scaled.offset_left == 0
+
+
 class TestApplyText:
     """Tests for drawing text onto an image."""
 

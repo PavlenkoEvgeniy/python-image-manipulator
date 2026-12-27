@@ -42,7 +42,14 @@ image, not the source image.
 **Turning resizing off:** clear “Resize images” on the Resize tab to keep every
 image at its original pixel size. Width, height, preset, aspect ratio, and
 portrait rotation controls are disabled while the switch is off; the text
-overlay and output settings still apply.
+overlay and output settings still apply. When the original image is larger than
+the configured target size, the font size and text offsets are scaled up with
+the image so the text keeps the relative size and placement it would have had
+after resizing.
+
+**Cancelling a batch:** while “Process All” is running, “Cancel” becomes
+available. It stops the batch after the image currently being processed; images
+already saved are kept and the status bar reports how many were processed.
 
 **File size limit:** with “Never make output files larger than originals”
 enabled, JPEG and WEBP quality is reduced as far as needed (down to 1) so the
@@ -175,7 +182,8 @@ image-manipulator
 3. On the **Text** tab, set the text, color, position, and font.
 4. In the **Output** section, choose the folder, format, overwrite behavior, and
    optionally **Never make output files larger than originals**.
-5. Click **Process All** to process and save every image.
+5. Click **Process All** to process and save every image; use **Cancel** to
+   stop a running batch after the current image.
 
 Settings are saved automatically. `File → Reset Settings` restores the defaults
 and deletes the settings file.
@@ -253,7 +261,7 @@ default while the remaining settings load as-is.
 
 ## ℹ️ About
 
-- **Version:** 1.10.0
+- **Version:** 1.11.0
 - **License:** MIT
 - **Author:** Pavlenko Evgeniy
 - **Email:** [pavlenkoevgeniy85@gmail.com](mailto:pavlenkoevgeniy85@gmail.com)

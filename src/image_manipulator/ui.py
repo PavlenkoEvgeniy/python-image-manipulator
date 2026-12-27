@@ -77,6 +77,7 @@ class ManipulatorApp:
         self._preview_after_id: Optional[str] = None
         self._save_after_id: Optional[str] = None
         self._processing = False
+        self._cancel_event = threading.Event()
         self._applying_preset = False
         self._update_check_running = False
         self._events: queue.Queue = queue.Queue()
@@ -591,6 +592,15 @@ class ManipulatorApp:
             actions, text=tr("action.process_all"), command=self.start_processing, width=20
         )
         self.process_button.pack(side=tk.LEFT, padx=(0, 5))
+
+        self.cancel_button = ttk.Button(
+            actions,
+            text=tr("action.cancel"),
+            command=self.cancel_processing,
+            width=12,
+            state="disabled",
+        )
+        self.cancel_button.pack(side=tk.LEFT, padx=(0, 5))
 
         ttk.Button(
             actions, text=tr("action.refresh_preview"), command=self._refresh_preview
@@ -1166,14 +1176,30 @@ class ManipulatorApp:
         paths = list(self.image_paths)
 
         self._processing = True
+        self._cancel_event.clear()
         self.process_button.config(state="disabled")
+        self.cancel_button.config(state="normal")
         self.status_var.set(tr("status.processing"))
 
         threading.Thread(
             target=self._process_worker,
-            args=(paths, manipulator, output_dir, overwrite),
+            args=(
+                paths,
+                manipulator,
+                output_dir,
+                overwrite,
+                self._cancel_event,
+            ),
             daemon=True,
         ).start()
+
+    def cancel_processing(self) -> None:
+        """Ask the running batch to stop after the current image."""
+        if not self._processing:
+            return
+        self._cancel_event.set()
+        self.cancel_button.config(state="disabled")
+        self.status_var.set(tr("status.cancelling"))
 
     def _process_worker(
         self,
@@ -1181,14 +1207,19 @@ class ManipulatorApp:
         manipulator: ImageManipulator,
         output_dir: str,
         overwrite: bool,
+        cancel_event: Optional[threading.Event] = None,
     ) -> None:
         """Process images off the UI thread and report through the queue."""
         total = len(paths)
         success = 0
         errors = []
+        cancelled = False
 
         try:
             for index, path in enumerate(paths, start=1):
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelled = True
+                    break
                 self._events.put(
                     (
                         "status",
@@ -1213,7 +1244,15 @@ class ManipulatorApp:
             logger.exception("Batch worker stopped early")
         finally:
             self._events.put(
-                ("complete", success, total, errors, output_dir, overwrite)
+                (
+                    "complete",
+                    success,
+                    total,
+                    errors,
+                    output_dir,
+                    overwrite,
+                    cancelled,
+                )
             )
 
     def _poll_events(self) -> None:
@@ -1261,10 +1300,18 @@ class ManipulatorApp:
         errors: list[str],
         output_dir: str,
         overwrite: bool,
+        cancelled: bool = False,
     ) -> None:
         """Re-enable controls and summarize the batch result."""
         self._processing = False
         self.process_button.config(state="normal")
+        self.cancel_button.config(state="disabled")
+
+        if cancelled:
+            self.status_var.set(
+                tr("status.cancelled", success=success, total=total)
+            )
+            return
 
         if not errors:
             self.status_var.set(

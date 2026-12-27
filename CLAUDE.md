@@ -81,7 +81,9 @@ deliberately independent of Tkinter:
 ### Invariants
 
 - **Resize before text.** Font size is measured in pixels of the output image, not the
-  source. Do not reorder the pipeline.
+  source. Do not reorder the pipeline. When `resize_enabled` is false and the source is
+  larger than the configured target, the overlay's font size and offsets are scaled by
+  the original/target height ratio so text stays visible at the same relative size.
 - `resize.py`, `text_overlay.py`, and `pipeline.py` must not import Tkinter; keep
   processing logic testable without a display.
 - `ImageManipulator.render()` must not mutate its input image.

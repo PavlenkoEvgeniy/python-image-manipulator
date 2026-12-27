@@ -402,6 +402,41 @@ class TestProcessingAndUpdates:
         application.start_processing()
         assert application._processing is True
         assert str(application.process_button.cget("state")) == "disabled"
+        assert str(application.cancel_button.cget("state")) == "normal"
+
+    def test_cancel_processing_and_worker(self, app, monkeypatch):
+        application, _ = app
+        calls = _dialogs(monkeypatch)
+
+        application.cancel_processing()
+        assert str(application.cancel_button.cget("state")) == "disabled"
+
+        application._processing = True
+        application._cancel_event.clear()
+        application.cancel_button.config(state="normal")
+        application.cancel_processing()
+        assert application._cancel_event.is_set()
+        assert str(application.cancel_button.cget("state")) == "disabled"
+        assert application.status_var.get() == ui.tr("status.cancelling")
+
+        class Good:
+            def process_path(self, *a, **k):
+                return SimpleNamespace(success=True, error=None)
+
+        application._process_worker(["a.png", "b.png"], Good(), "/tmp", False, application._cancel_event)
+        complete = application._events.get_nowait()
+        assert complete[0] == "complete"
+        assert complete[1] == 0
+        assert complete[2] == 2
+        assert complete[6] is True
+
+        application._on_processing_complete(0, 2, [], "/tmp", False, True)
+        assert application._processing is False
+        assert str(application.cancel_button.cget("state")) == "disabled"
+        assert application.status_var.get() == ui.tr(
+            "status.cancelled", success=0, total=2
+        )
+        assert not calls["info"]
 
     def test_worker_and_complete(self, app, monkeypatch):
         application, _ = app

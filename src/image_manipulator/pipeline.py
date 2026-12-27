@@ -10,7 +10,7 @@ from PIL import Image, ImageOps
 
 from .config import config
 from .i18n import tr
-from .resize import OutputFormat, resize_image
+from .resize import OutputFormat, calculate_dimensions, resize_image
 from .text_overlay import TextOverlay
 
 logger = logging.getLogger(__name__)
@@ -291,7 +291,22 @@ class ImageManipulator:
                 self.maintain_aspect,
             )
         if self.has_text():
-            overlaid = self.text_overlay.apply_text(result)
+            overlay = self.text_overlay
+            if not self.resize_enabled:
+                # Keep the overlay's relative size when the original is larger
+                # than the configured target instead of shrinking it to the
+                # configured pixel size on a huge image.
+                _, resized_height = calculate_dimensions(
+                    result.width,
+                    result.height,
+                    self.target_width,
+                    self.target_height,
+                    self.maintain_aspect,
+                )
+                scale = result.height / resized_height
+                if scale > 1:
+                    overlay = overlay.with_scale(scale)
+            overlaid = overlay.apply_text(result)
             if overlaid is not None:
                 result = overlaid
         return result
