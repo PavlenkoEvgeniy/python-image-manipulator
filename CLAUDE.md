@@ -173,6 +173,15 @@ A setting touches several layers:
   `assets/icon.icns` (macOS). `tools/generate_icon.py` regenerates all of them.
 - Language catalogs are `src/image_manipulator/locales/*.json`, covered by the same
   `[tool.setuptools.package-data]` entry and `--collect-data=image_manipulator`.
+- Windows builds use PyInstaller `--onedir` and the installer packages the whole
+  `dist/ImageManipulator` folder, so the app never extracts itself to `%TEMP%`
+  (which Windows 11 Smart App Control / WDAC can block).
+- CI installs Inno Setup 6.7.4 directly from the official GitHub release (Chocolatey
+  still ships 6.7.1, whose RedirectionGuard mitigation is inherited by `[Run]
+  postinstall` children and can break Windows 11 installs). Both `.iss` scripts set
+  `RedirectionGuard=no` under `#if Ver >= EncodeVer(6, 7, 0)` so Setup and the
+  launched app can traverse user-created junctions (OneDrive Desktop, redirected
+  `TEMP`, folder redirection).
 - Release assets are installers, not raw PyInstaller binaries:
   - Linux: `.deb` (Debian family) and `.rpm` (Fedora/openSUSE family), built by
     `packaging/linux/build_packages.sh`. Both install `/usr/bin/image-manipulator`,

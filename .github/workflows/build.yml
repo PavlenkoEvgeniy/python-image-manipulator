@@ -80,10 +80,22 @@ jobs:
             "dist/ImageManipulator-linux" \
             "dist/installers"
 
-      - name: Install Inno Setup
+      - name: Install Inno Setup 6.7.4
         if: runner.os == 'Windows'
         shell: pwsh
-        run: choco install innosetup --no-progress -y
+        run: |
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-6.7.4.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          if ($hash -ne "A549929319F9120716677C685535CA4671E4B937B5FDC87E2585F32D8EB30E8C") {
+            throw "Inno Setup checksum mismatch: $hash"
+          }
+          $process = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup installation failed: $($process.ExitCode)" }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          Write-Host "Using $iscc"
 
       - name: Build Windows installer
         if: runner.os == 'Windows'
@@ -91,16 +103,16 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
-          pyinstaller --onefile --windowed --icon=assets/icon.ico `
+          pyinstaller --onedir --windowed --icon=assets/icon.ico `
             --collect-data=image_manipulator `
             --hidden-import=PIL._tkinter_finder `
             --hidden-import=PIL._imagingtk `
             --hidden-import=tkinterdnd2 `
             --hidden-import=screeninfo `
-            --name ImageManipulator-windows main.py
+            --name ImageManipulator main.py
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
-          & $iscc "/DMyAppVersion=${{ steps.version.outputs.value }}" "/DRepoRoot=$env:GITHUB_WORKSPACE" "/DSourceExe=$env:GITHUB_WORKSPACE\dist\ImageManipulator-windows.exe" "/DOutputDir=$env:GITHUB_WORKSPACE\dist\installers" "packaging\windows\image-manipulator.iss"
+          & $iscc "/DMyAppVersion=${{ steps.version.outputs.value }}" "/DRepoRoot=$env:GITHUB_WORKSPACE" "/DSourceDir=$env:GITHUB_WORKSPACE\dist\ImageManipulator" "/DOutputDir=$env:GITHUB_WORKSPACE\dist\installers" "packaging\windows\image-manipulator.iss"
 
       - name: Build macOS disk image
         if: runner.os == 'macOS'
@@ -158,25 +170,37 @@ jobs:
         shell: bash
         run: echo "value=$(python -c 'from image_manipulator import __version__; print(__version__)')" >> "$GITHUB_OUTPUT"
 
-      - name: Install Inno Setup
+      - name: Install Inno Setup 6.7.4
         shell: pwsh
-        run: choco install innosetup --no-progress -y
+        run: |
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-6.7.4.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          if ($hash -ne "A549929319F9120716677C685535CA4671E4B937B5FDC87E2585F32D8EB30E8C") {
+            throw "Inno Setup checksum mismatch: $hash"
+          }
+          $process = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup installation failed: $($process.ExitCode)" }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          Write-Host "Using $iscc"
 
       - name: Build legacy Windows installer
         shell: pwsh
         env:
           PYTHONPATH: src
         run: |
-          pyinstaller --onefile --windowed --icon=assets/icon.ico `
+          pyinstaller --onedir --windowed --icon=assets/icon.ico `
             --collect-data=image_manipulator `
             --hidden-import=PIL._tkinter_finder `
             --hidden-import=PIL._imagingtk `
             --hidden-import=tkinterdnd2 `
             --hidden-import=screeninfo `
-            --name ImageManipulator-windows7 main.py
+            --name ImageManipulator main.py
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
-          & $iscc "/DMyAppVersion=${{ steps.version.outputs.value }}" "/DRepoRoot=$env:GITHUB_WORKSPACE" "/DSourceExe=$env:GITHUB_WORKSPACE\dist\ImageManipulator-windows7.exe" "/DOutputDir=$env:GITHUB_WORKSPACE\dist\installers" "packaging\windows\image-manipulator-legacy.iss"
+          & $iscc "/DMyAppVersion=${{ steps.version.outputs.value }}" "/DRepoRoot=$env:GITHUB_WORKSPACE" "/DSourceDir=$env:GITHUB_WORKSPACE\dist\ImageManipulator" "/DOutputDir=$env:GITHUB_WORKSPACE\dist\installers" "packaging\windows\image-manipulator-legacy.iss"
 
       - name: Upload legacy installer
         uses: actions/upload-artifact@v4

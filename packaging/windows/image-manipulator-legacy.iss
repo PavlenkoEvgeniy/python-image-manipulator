@@ -1,7 +1,7 @@
 ; Inno Setup script for the legacy Windows 7/8 installer (32-bit payload).
 ; Build with:
 ;   ISCC.exe /DMyAppVersion=1.13.0 /DRepoRoot=<repo> \
-;       /DSourceExe=<repo>\dist\ImageManipulator-windows7.exe \
+;       /DSourceDir=<repo>\dist\ImageManipulator \
 ;       /DOutputDir=<repo>\dist\installers packaging\windows\image-manipulator-legacy.iss
 ;
 ; The payload is built with Python 3.8.10 (x86) so it runs on both 32-bit and
@@ -18,8 +18,8 @@
 #ifndef RepoRoot
   #define RepoRoot "."
 #endif
-#ifndef SourceExe
-  #define SourceExe "dist\ImageManipulator-windows7.exe"
+#ifndef SourceDir
+  #define SourceDir "dist\ImageManipulator"
 #endif
 #ifndef OutputDir
   #define OutputDir "dist\installers"
@@ -49,6 +49,11 @@ WizardStyle=modern
 ArchitecturesAllowed=x86compatible x64compatible
 MinVersion=6.1sp1
 VersionInfoVersion={#MyAppVersion}.0
+; See image-manipulator.iss: Windows 11 path redirection and [Run] postinstall
+; compatibility.
+#if Ver >= EncodeVer(6, 7, 0)
+RedirectionGuard=no
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -57,7 +62,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Files]
-Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "ImageManipulator.exe"; Flags: ignoreversion
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoRoot}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 

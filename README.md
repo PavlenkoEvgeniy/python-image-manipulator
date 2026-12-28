@@ -150,9 +150,11 @@ Windows 10/11 installer refuses to run on Windows 7/8; use the `windows7`
 installer there. The update check offers the installer that matches the running
 Windows version.
 
-The installers are unsigned. Windows SmartScreen and macOS Gatekeeper may warn;
-on macOS, right-click the app and choose **Open** the first time. The
-application itself runs without administrator rights after installation.
+The installers are unsigned. Windows SmartScreen, Smart App Control, and macOS
+Gatekeeper may warn or block them; Smart App Control has to be turned off
+temporarily in Windows Security to run an unsigned installer. On macOS,
+right-click the app and choose **Open** the first time. The application itself
+runs without administrator rights after installation.
 
 ## 📥 Installation
 
@@ -272,7 +274,7 @@ default while the remaining settings load as-is.
 
 ## ℹ️ About
 
-- **Version:** 1.13.0
+- **Version:** 1.13.1
 - **License:** MIT
 - **Author:** Pavlenko Evgeniy
 - **Email:** [pavlenkoevgeniy85@gmail.com](mailto:pavlenkoevgeniy85@gmail.com)
